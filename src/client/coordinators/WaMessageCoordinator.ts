@@ -1,6 +1,5 @@
-import { createReadStream, createWriteStream } from 'node:fs'
+import { createReadStream } from 'node:fs'
 import type { Readable } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
 
 import type { WaAbPropName } from '@abprops-spec'
 import type { WaMessageDispatchCoordinator } from '@client/coordinators/WaMessageDispatchCoordinator'
@@ -9,6 +8,7 @@ import { aggregateReceiptTargets } from '@client/events/receipt'
 import {
     assertReadableFile,
     downloadMediaMessage,
+    downloadMediaMessageToFile,
     isReadableStream,
     type WaUploadMediaSource
 } from '@client/media'
@@ -392,6 +392,7 @@ export type WaForwardViewOnceOptions = WaSendMessageOptions & {
 export interface WaBoundQuotedMessage extends WaSerializedQuotedMessage {
     readonly download: (options?: WaDownloadMediaOptions) => Promise<Readable>
     readonly downloadBytes: (options?: WaDownloadMediaOptions) => Promise<Uint8Array>
+    readonly downloadToFile: (filePath: string, options?: WaDownloadMediaOptions) => Promise<void>
 }
 
 export interface WaSerializedMessage extends Omit<WaParsedMessage<WaIncomingMessageKey>, 'quoted'> {
@@ -409,6 +410,7 @@ export interface WaSerializedMessage extends Omit<WaParsedMessage<WaIncomingMess
     readonly revoke: () => Promise<WaMessagePublishResult>
     readonly download: (options?: WaDownloadMediaOptions) => Promise<Readable>
     readonly downloadBytes: (options?: WaDownloadMediaOptions) => Promise<Uint8Array>
+    readonly downloadToFile: (filePath: string, options?: WaDownloadMediaOptions) => Promise<void>
 }
 
 function toCarouselHeaderMediaContent(header: WaCarouselCardHeader): WaSendMediaMessage {
@@ -984,7 +986,9 @@ export class WaMessageCoordinator {
                   download: (downloadOptions?: WaDownloadMediaOptions) =>
                       this.download(parsedQuoted.message, downloadOptions),
                   downloadBytes: (downloadOptions?: WaDownloadMediaOptions) =>
-                      this.downloadBytes(parsedQuoted.message, downloadOptions)
+                      this.downloadBytes(parsedQuoted.message, downloadOptions),
+                  downloadToFile: (filePath, downloadOptions) =>
+                      this.downloadToFile(parsedQuoted.message, filePath, downloadOptions)
               }
             : null
 
@@ -1002,7 +1006,9 @@ export class WaMessageCoordinator {
             download: (downloadOptions?: WaDownloadMediaOptions) =>
                 this.download(event, downloadOptions),
             downloadBytes: (downloadOptions?: WaDownloadMediaOptions) =>
-                this.downloadBytes(event, downloadOptions)
+                this.downloadBytes(event, downloadOptions),
+            downloadToFile: (filePath, downloadOptions) =>
+                this.downloadToFile(event, filePath, downloadOptions)
         }
     }
 
@@ -1281,19 +1287,15 @@ export class WaMessageCoordinator {
         return downloadMediaMessage(source, { ...options, transfer: this.mediaTransfer })
     }
 
-    /**
-     * Convenience wrapper around {@link download} that streams the decrypted
-     * media directly to `filePath`. On failure the **partial file is not
-     * cleaned up** - delete it yourself in the error handler if you don't
-     * want to leak corrupted artifacts.
-     */
     public async downloadToFile(
         source: WaIncomingMessageEvent | Proto.IMessage,
         filePath: string,
         options: WaDownloadMediaOptions = {}
     ): Promise<void> {
-        const stream = await this.download(source, options)
-        await pipeline(stream, createWriteStream(filePath))
+        await downloadMediaMessageToFile(source, filePath, {
+            ...options,
+            transfer: this.mediaTransfer
+        })
     }
 
     /**

@@ -329,6 +329,9 @@ export class WaMediaCrypto {
     ): Promise<WaMediaReadableDecryptionResult> {
         const keys = WaMediaCrypto.deriveKeys(options.mediaType, options.mediaKey)
         const plaintext = new PassThrough()
+        plaintext.once('close', () => {
+            if (!encrypted.readableEnded) encrypted.destroy()
+        })
         const metadata = pumpDecryption(encrypted, plaintext, keys, options)
         return { plaintext, metadata }
     }
@@ -432,20 +435,30 @@ async function writeChunkToWritable(stream: Writable, chunk: Uint8Array): Promis
     if (chunk.byteLength === 0) {
         return
     }
+    if (stream.destroyed) {
+        throw new Error('media output stream closed')
+    }
     if (stream.write(chunk)) {
         return
     }
     await new Promise<void>((resolve, reject) => {
         const onDrain = (): void => {
             stream.off('error', onError)
+            stream.off('close', onClose)
             resolve()
         }
         const onError = (err: Error): void => {
             stream.off('drain', onDrain)
+            stream.off('close', onClose)
             reject(err)
+        }
+        const onClose = (): void => {
+            stream.off('error', onError)
+            onError(new Error('media output stream closed'))
         }
         stream.once('drain', onDrain)
         stream.once('error', onError)
+        stream.once('close', onClose)
     })
 }
 

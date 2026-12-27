@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { Agent as HttpAgent } from 'node:http'
 import { Agent as HttpsAgent } from 'node:https'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PassThrough, Readable } from 'node:stream'
 import test from 'node:test'
 
-import { downloadMediaMessage } from '@client/media'
+import { downloadMediaMessage, downloadMediaMessageToFile } from '@client/media'
 import type { WaIncomingMessageEvent } from '@client/types'
-import type { WaMediaTransferClient } from '@media/transfer/WaMediaTransferClient'
+import { WaMediaCrypto } from '@media/crypto/WaMediaCrypto'
+import { WaMediaTransferClient } from '@media/transfer/WaMediaTransferClient'
 
 const key = new Uint8Array([1, 2, 3])
 
@@ -244,4 +248,91 @@ test('downloadMediaMessage surfaces a non-2xx plaintext download', async () => {
         () => downloadMediaMessage({ imageMessage: { directPath: '/i/gone' } }, { transfer }),
         /status 404/
     )
+})
+
+test('maxBytes rejects oversized messages and invalid limits before any transfer', async () => {
+    const transfer = Object.assign(
+        fakeTransfer(() => assert.fail('encrypted request'), Readable.from([])),
+        fakePlaintextTransfer(() => assert.fail('plaintext request'), Readable.from([]))
+    )
+    for (const mediaKey of [key, undefined]) {
+        const message = { documentMessage: { directPath: '/d', fileLength: 80_000_000, mediaKey } }
+        await assert.rejects(
+            downloadMediaMessage(message, { transfer, maxBytes: 10_000_000 }),
+            /fileLength.*maxBytes/
+        )
+        for (const maxBytes of [-1, NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+            await assert.rejects(downloadMediaMessage(message, { transfer, maxBytes }), /maxBytes/)
+        }
+    }
+})
+
+test('maxBytes closes the encrypted response when the declared size is too small', async () => {
+    const mediaKey = new Uint8Array(32)
+    const encrypted = await WaMediaCrypto.encryptBytes('video', mediaKey, new Uint8Array(128))
+    const body = new PassThrough()
+    const transfer = Object.assign(
+        new WaMediaTransferClient(),
+        fakePlaintextTransfer(() => undefined, body)
+    )
+    const stream = await downloadMediaMessage(
+        { videoMessage: { directPath: '/v', mediaKey, fileLength: 4 } },
+        { transfer, maxBytes: 4 }
+    )
+    const closed = once(body, 'close')
+    body.write(encrypted.ciphertextHmac)
+    await assert.rejects(readStream(stream), /maxBytes/)
+    await closed
+    assert.equal(body.destroyed, true)
+})
+
+test('downloadMediaMessageToFile replaces the destination only after verification', async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'zapo-download-'))
+    t.after(() => rm(dir, { recursive: true, force: true }))
+    const file = join(dir, 'photo')
+    await writeFile(file, 'original')
+    const message = { imageMessage: { directPath: '/img', mediaKey: key } }
+    const data = [new Uint8Array([1, 2]), new Uint8Array([3, 4])]
+    await assert.rejects(
+        downloadMediaMessageToFile(message, file, {
+            transfer: fakeTransfer(() => undefined, Readable.from(data)),
+            maxBytes: 3
+        }),
+        /maxBytes/
+    )
+    assert.equal(await readFile(file, 'utf8'), 'original')
+    await assert.rejects(
+        downloadMediaMessageToFile(
+            { imageMessage: { directPath: '/img', fileSha256: new Uint8Array(32) } },
+            file,
+            { transfer: fakePlaintextTransfer(() => undefined, Readable.from(data)) }
+        ),
+        /sha256 mismatch/
+    )
+    assert.equal(await readFile(file, 'utf8'), 'original')
+    await downloadMediaMessageToFile(message, file, {
+        transfer: fakeTransfer(() => undefined, Readable.from(data)),
+        maxBytes: 4
+    })
+    assert.deepEqual([...(await readFile(file))], [1, 2, 3, 4])
+    assert.deepEqual(await readdir(dir), ['photo'])
+})
+
+test('aborting a file download closes the stream and removes the partial file', async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'zapo-abort-'))
+    t.after(() => rm(dir, { recursive: true, force: true }))
+    const controller = new AbortController()
+    const body = new PassThrough()
+    const reading = once(body, 'resume')
+    const saving = downloadMediaMessageToFile(
+        { audioMessage: { directPath: '/a' } },
+        join(dir, 'voice'),
+        { signal: controller.signal, transfer: fakePlaintextTransfer(() => undefined, body) }
+    )
+    body.write(new Uint8Array([1]))
+    await reading
+    controller.abort()
+    await assert.rejects(saving, { name: 'AbortError' })
+    assert.equal(body.destroyed, true)
+    assert.deepEqual(await readdir(dir), [])
 })

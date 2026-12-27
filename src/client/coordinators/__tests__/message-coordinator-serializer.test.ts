@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import test from 'node:test'
 
@@ -71,7 +74,7 @@ function createSerializerCoordinatorHarness(downloadPayload: Uint8Array): {
     return { coordinator, sends, downloadedPaths }
 }
 
-test('serialize binds reply, send, react, revoke, and quoted downloadBytes helpers', async () => {
+test('serialize binds reply, send, react, revoke, and media download helpers', async (t) => {
     const payload = new Uint8Array([9, 8, 7, 6])
     const { coordinator, sends, downloadedPaths } = createSerializerCoordinatorHarness(payload)
 
@@ -128,4 +131,16 @@ test('serialize binds reply, send, react, revoke, and quoted downloadBytes helpe
     assert.deepEqual(sends[3].content, { type: 'revoke', target: event })
     assert.deepEqual(bytes, payload)
     assert.deepEqual(downloadedPaths, ['/v/t62.7118-24/quoted-img'])
+
+    const dir = await mkdtemp(join(tmpdir(), 'zapo-bound-'))
+    t.after(() => rm(dir, { recursive: true, force: true }))
+    const file = join(dir, 'image')
+    await m.quoted.downloadToFile(file, { maxBytes: payload.length })
+    assert.deepEqual(new Uint8Array(await readFile(file)), payload)
+    const direct = coordinator.serialize({
+        ...event,
+        message: { imageMessage: { directPath: '/photo', mediaKey: new Uint8Array(32) } }
+    })
+    await assert.rejects(direct.downloadToFile(file, { maxBytes: 1 }), /maxBytes/)
+    assert.deepEqual(downloadedPaths.slice(1), ['/v/t62.7118-24/quoted-img', '/photo'])
 })

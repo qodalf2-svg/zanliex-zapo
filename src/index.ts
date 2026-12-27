@@ -134,7 +134,7 @@ export type {
     WaBusinessCoordinator,
     WaVerifiedNameBatchEntry
 } from '@client/coordinators/WaBusinessCoordinator'
-export { downloadMediaMessage } from '@client/media'
+export { downloadMediaMessage, downloadMediaMessageToFile } from '@client/media'
 export type { WaDownloadMediaMessageOptions, WaUploadMediaSource } from '@client/media'
 export { WaMediaCrypto } from '@media/crypto/WaMediaCrypto'
 export {

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
-import { open, stat, unlink } from 'node:fs/promises'
+import { mkdtemp, open, rename, rm, stat, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { type Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
@@ -647,14 +647,23 @@ export async function downloadMediaMessage(
     options: WaDownloadMediaMessageOptions = {}
 ): Promise<Readable> {
     const message: Proto.IMessage | null | undefined = 'rawNode' in source ? source.message : source
-    const transfer = options.transfer ?? new WaMediaTransferClient()
-    const payload = resolveMediaPayload(message)
+    const payload = resolveMediaPayload(message) ?? resolvePlaintextMediaPayload(message)
     if (!payload) {
-        const plaintextPayload = resolvePlaintextMediaPayload(message)
-        if (!plaintextPayload) {
-            throw new Error('message has no downloadable media')
+        throw new Error('message has no downloadable media')
+    }
+    const { maxBytes } = options
+    if (maxBytes !== undefined) {
+        if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+            throw new RangeError('maxBytes must be a non-negative safe integer')
         }
-        return downloadPlaintextMedia(transfer, plaintextPayload, options)
+        if (payload.fileLength !== undefined && payload.fileLength > maxBytes) {
+            throw new Error(`media fileLength exceeds maxBytes (${maxBytes})`)
+        }
+    }
+    options.signal?.throwIfAborted()
+    const transfer = options.transfer ?? new WaMediaTransferClient()
+    if (!('mediaKey' in payload)) {
+        return downloadPlaintextMedia(transfer, payload, options)
     }
     const { plaintext } = await transfer.downloadAndDecryptStream({
         directPath: payload.directPath,
@@ -665,9 +674,28 @@ export async function downloadMediaMessage(
         agent: toProxyAgent(options.proxy),
         timeoutMs: options.timeoutMs,
         signal: options.signal,
-        maxBytes: options.maxBytes
+        maxBytes
     })
-    return plaintext
+    return verifyMediaStream(plaintext, maxBytes)
+}
+
+export async function downloadMediaMessageToFile(
+    source: Proto.IMessage | WaIncomingMessageEvent,
+    filePath: string,
+    options: WaDownloadMediaMessageOptions = {}
+): Promise<void> {
+    const dir = await mkdtemp(join(dirname(filePath), '.zapo-media-'))
+    const partial = join(dir, 'download')
+    try {
+        const stream = await downloadMediaMessage(source, options)
+        await pipeline(stream, createWriteStream(partial, { flags: 'wx', mode: 0o600 }), {
+            signal: options.signal
+        })
+        options.signal?.throwIfAborted()
+        await rename(partial, filePath)
+    } finally {
+        await rm(dir, { recursive: true, force: true })
+    }
 }
 
 /**
@@ -698,9 +726,16 @@ async function downloadPlaintextMedia(
     if (!response.body) {
         throw new Error(`download response body is empty for ${response.url}`)
     }
-    const expectedSha256 = payload.fileSha256
-    if (!expectedSha256 && options.maxBytes === undefined) {
-        return response.body
+    return verifyMediaStream(response.body, options.maxBytes, payload.fileSha256)
+}
+
+function verifyMediaStream(
+    body: Readable,
+    maxBytes?: number,
+    expectedSha256?: Uint8Array
+): Readable {
+    if (!expectedSha256 && maxBytes === undefined) {
+        return body
     }
     const hash = expectedSha256 ? createHash('sha256') : null
     let byteLength = 0
@@ -708,8 +743,8 @@ async function downloadPlaintextMedia(
         transform(chunk, _enc, cb) {
             const bytes = chunk instanceof Uint8Array ? chunk : toChunkBytes(chunk)
             byteLength += bytes.byteLength
-            if (options.maxBytes !== undefined && byteLength > options.maxBytes) {
-                cb(new Error(`media download exceeded maxBytes (${options.maxBytes})`))
+            if (maxBytes !== undefined && byteLength > maxBytes) {
+                cb(new Error(`media download exceeded maxBytes (${maxBytes})`))
                 return
             }
             hash?.update(bytes)
@@ -728,6 +763,6 @@ async function downloadPlaintextMedia(
         }
     })
     // Ties both lifetimes: a failed response errors `verify`, and dropping `verify` closes it.
-    void pipeline(response.body, verify).catch(() => undefined)
+    void pipeline(body, verify).catch(() => undefined)
     return verify
 }
