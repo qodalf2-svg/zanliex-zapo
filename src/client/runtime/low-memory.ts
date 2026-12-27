@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { totalmem } from 'node:os'
 
+import type { WaInboundGuardOptions } from '@client/messaging/inbound-guard'
 import type { WaLidPnResolverOptions } from '@client/messaging/lid-pn'
 import type { WaSendQueueOptions } from '@client/messaging/send-queue'
 import type {
@@ -54,6 +55,7 @@ export interface WaLowMemoryClientOptions {
 }
 
 export interface WaLowMemoryHelperPresets {
+    readonly inboundGuard: Pick<WaInboundGuardOptions, 'maxDedupEntries' | 'maxCooldownEntries'>
     readonly lidPn: Pick<WaLidPnResolverOptions, 'maxCacheEntries'>
     readonly antiDelete: Pick<WaAntiDeleteCacheOptions, 'maxEntries' | 'ttlMs'>
     readonly pollTracker: Pick<WaPollVoteTrackerOptions, 'maxPolls'>
@@ -257,6 +259,7 @@ const TIER_SPECS: Readonly<Record<WaLowMemoryTier, TierSpec>> = Object.freeze({
         }),
         helpers: Object.freeze({
             lidPn: Object.freeze({ maxCacheEntries: 512 }),
+            inboundGuard: Object.freeze({ maxDedupEntries: 256, maxCooldownEntries: 64 }),
             antiDelete: Object.freeze({ maxEntries: 100, ttlMs: 10 * 60_000 }),
             pollTracker: Object.freeze({ maxPolls: 32 }),
             sendQueue: Object.freeze({ maxQueueSize: 32, overflowPolicy: 'drop-oldest' as const })
@@ -317,6 +320,7 @@ const TIER_SPECS: Readonly<Record<WaLowMemoryTier, TierSpec>> = Object.freeze({
         }),
         helpers: Object.freeze({
             lidPn: Object.freeze({ maxCacheEntries: 1_024 }),
+            inboundGuard: Object.freeze({ maxDedupEntries: 512, maxCooldownEntries: 128 }),
             antiDelete: Object.freeze({ maxEntries: 200, ttlMs: 15 * 60_000 }),
             pollTracker: Object.freeze({ maxPolls: 64 }),
             sendQueue: Object.freeze({ maxQueueSize: 64, overflowPolicy: 'drop-oldest' as const })
@@ -377,6 +381,7 @@ const TIER_SPECS: Readonly<Record<WaLowMemoryTier, TierSpec>> = Object.freeze({
         }),
         helpers: Object.freeze({
             lidPn: Object.freeze({ maxCacheEntries: 2_500 }),
+            inboundGuard: Object.freeze({ maxDedupEntries: 1_024, maxCooldownEntries: 256 }),
             antiDelete: Object.freeze({ maxEntries: 350, ttlMs: 20 * 60_000 }),
             pollTracker: Object.freeze({ maxPolls: 128 }),
             sendQueue: Object.freeze({ maxQueueSize: 128, overflowPolicy: 'drop-oldest' as const })

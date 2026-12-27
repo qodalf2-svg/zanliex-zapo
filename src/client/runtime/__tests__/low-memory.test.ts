@@ -84,6 +84,9 @@ test('createLowMemoryProfile configures tight bounds and preserves caller overri
     assert.equal(low.clientOptions.linkPreview.enabled, false)
     assert.equal(low.clientOptions.media.generateThumbnail, false)
     assert.equal(low.helpers.lidPn.maxCacheEntries, 1_024)
+    assert.equal(ultra.helpers.inboundGuard.maxDedupEntries, 256)
+    assert.equal(low.helpers.inboundGuard.maxCooldownEntries, 128)
+    assert.equal(balanced.helpers.inboundGuard.maxDedupEntries, 1_024)
     assert.equal(low.helpers.sendQueue.overflowPolicy, 'drop-oldest')
 
     const store = createStore({ memory: low.storeMemory })

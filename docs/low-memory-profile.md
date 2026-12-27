@@ -26,7 +26,8 @@ const storeSession = store.session('panel-bot')
 const client = new WaClient(
     profile.applyToClientOptions({
         store,
-        sessionId: 'panel-bot'
+        sessionId: 'panel-bot',
+        inboundGuard: { ...profile.helpers.inboundGuard, userCooldownMs: 1_000 }
     })
 )
 
@@ -51,6 +52,14 @@ watchdog.start()
 ```
 
 ## Tiers
+
+The optional [inbound guard](inbound-guard.md) uses two limits from `profile.helpers.inboundGuard`. The first limits saved message IDs and the second applies to each enabled cooldown.
+
+- `ultra` keeps 256 message IDs and 64 entries per cooldown.
+- `low` keeps 512 message IDs and 128 entries per cooldown.
+- `balanced` keeps 1,024 message IDs and 256 entries per cooldown.
+
+### Host memory budgets
 
 - `ultra`: 128 MB - 256 MB panels (strictest cache caps, 200 MB RSS budget by default)
 - `low` (default): 256 MB - 512 MB panels (balanced caps, 384 MB RSS budget by default)

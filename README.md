@@ -81,6 +81,7 @@ await client.connect()
 
 ## Features
 
+- **Inbound message guard** — deduplicate replays across reconnects and set user and group cooldowns with bounded memory. See [Inbound message guard](docs/inbound-guard.md).
 - **Status package builder** — group status, audience markers, and status mentions (`client.status.sendGroupStatus`, `client.status.send`).
 - **Group member tag** — set your own member tag in groups (`client.group.setOwnMemberTag`).
 - **Carousel builder** — typed carousel cards with media headers and action buttons (`client.message.sendCarousel`) — see [`docs/carousel.md`](docs/carousel.md).

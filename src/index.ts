@@ -634,6 +634,13 @@ export {
     resolveLidPnFromGroupMetadata,
     resolveLidPnFromMessageKey
 } from '@client/messaging/lid-pn'
+export {
+    createInboundGuard,
+    type WaInboundDecision,
+    type WaInboundGuard,
+    type WaInboundGuardOptions,
+    type WaInboundGuardStats
+} from '@client/messaging/inbound-guard'
 export type {
     WaFindParticipantOptions,
     WaGroupAdminStatus,

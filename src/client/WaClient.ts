@@ -26,6 +26,7 @@ import type { WaPrivacyCoordinator } from '@client/coordinators/WaPrivacyCoordin
 import type { WaProfileCoordinator } from '@client/coordinators/WaProfileCoordinator'
 import type { WaStatusCoordinator } from '@client/coordinators/WaStatusCoordinator'
 import { createIgnoreKeyFilter, validateIgnoreKey } from '@client/messaging/ignore-key'
+import { createInboundGuard, type WaInboundGuard } from '@client/messaging/inbound-guard'
 import type {
     WaResolvedLidPn,
     WaResolveLidPnOptions,
@@ -96,6 +97,7 @@ const SYNC_RELATED_PROTOCOL_TYPES = new Set<WaIncomingProtocolType>([
 
 /** @internal Implementation backing the exported {@link WaClient}. */
 class WaClientImpl extends EventEmitter {
+    public readonly inboundGuard?: WaInboundGuard
     private readonly options!: Readonly<WaClientOptions>
     private readonly logger!: Logger
     private readonly stores!: ReturnType<WaClientOptions['store']['session']>
@@ -124,6 +126,11 @@ class WaClientImpl extends EventEmitter {
 
         const base = resolveWaClientBase(options, logger)
         this.options = base.options
+        if (options.inboundGuard) {
+            this.inboundGuard = createInboundGuard(
+                options.inboundGuard === true ? {} : options.inboundGuard
+            )
+        }
         this.logger = base.logger
         this.stores = base.sessionStore
         this.writeBehind = new WriteBehindPersistence(
@@ -326,7 +333,9 @@ class WaClientImpl extends EventEmitter {
         }
         try {
             this.deps.lidPnResolver?.observeMessageEvent(event)
-            this.emit('message', event)
+            if (!this.inboundGuard || this.inboundGuard.check(event) === 'allow') {
+                this.emit('message', event)
+            }
             this.observeEphemeralSetting(event)
             void persistIncomingMailboxEntities({
                 logger: this.logger,
@@ -895,6 +904,7 @@ class WaClientImpl extends EventEmitter {
         if (shouldClear('auth')) await this.deps.authClient.clearStoredCredentials()
         if (shouldClear('appState')) await this.stores.appState.clear()
         this.deps.lidPnResolver?.clear()
+        this.inboundGuard?.clear()
         if (shouldClear('contacts')) await this.stores.contacts.clear()
         if (shouldClear('messages')) await this.stores.messages.clear()
         if (shouldClear('messageSecret')) await this.stores.messageSecret.clear()

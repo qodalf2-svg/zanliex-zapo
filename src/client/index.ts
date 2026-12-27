@@ -1,5 +1,12 @@
 export { WaClient } from '@client/WaClient'
 export {
+    createInboundGuard,
+    type WaInboundDecision,
+    type WaInboundGuard,
+    type WaInboundGuardOptions,
+    type WaInboundGuardStats
+} from '@client/messaging/inbound-guard'
+export {
     attachGracefulShutdown,
     getHealthSnapshot,
     type WaCryptoBackendKind,

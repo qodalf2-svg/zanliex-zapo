@@ -18,6 +18,7 @@ import type { WaCallGroupParticipant, WaCallType } from '@client/events/call'
 import type { IncomingPresenceType, PresenceLastSeen } from '@client/events/presence'
 import type { WaBlocklistResult } from '@client/events/privacy'
 import type { WaCoexHistorySource } from '@client/messaging/coex-history'
+import type { WaInboundGuardOptions } from '@client/messaging/inbound-guard'
 import type { CompanionHostPersistence } from '@client/persistence/companion-host'
 import type { WaClientPluginDefinition } from '@client/plugins/types'
 import type { WaMediaProcessor } from '@media/processor'
@@ -101,6 +102,7 @@ export interface WaClientOptions extends WaAuthClientOptions, WaAuthSocketOption
      * previous credentials.
      */
     readonly sessionId: string
+    readonly inboundGuard?: boolean | WaInboundGuardOptions
     /**
      * Optional HTTP(S)/WS proxy configuration. You can target the WebSocket
      * (`ws`), media upload, media download, and link preview legs
