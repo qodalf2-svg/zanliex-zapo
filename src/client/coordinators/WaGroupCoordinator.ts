@@ -281,11 +281,12 @@ export function collectGroupMentionJids(
         if (!trimmed) return
         excluded.add(trimmed.toLowerCase())
         const normalized = normalizeUserJidInput(trimmed)
-        if (normalized.jid) {
-            excluded.add(normalized.jid.toLowerCase())
-        }
-        if (normalized.phoneNumber) {
-            excluded.add(normalized.phoneNumber)
+        if (normalized) {
+            excluded.add(normalized.toLowerCase())
+            const phone = extractPhoneNumber(normalized)
+            if (phone) {
+                excluded.add(phone)
+            }
         }
     }
 
