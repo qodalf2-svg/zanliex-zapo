@@ -23,6 +23,7 @@
  * escape hatches are honoured by the callers, not here.
  */
 import { readFileSync } from 'node:fs'
+import { resolve as resolvePath } from 'node:path'
 
 import { toError } from '@util/primitives'
 
@@ -51,6 +52,7 @@ function loadWasmBackend(): NativeCryptoModule {
 }
 
 let cached: NativeCryptoModule | null | undefined
+let cachedKind: 'napi' | 'wasm' | 'js' = 'js'
 
 const ABSENCE_TOKENS = {
     napi: ["'@zapo-js/native'", 'binding.js', 'Cannot find native binding'],
@@ -87,21 +89,40 @@ function warnLoadFailure(backend: string, error: unknown): void {
     })
 }
 
+export function getNativeCryptoBackendKind(): 'napi' | 'wasm' | 'js' {
+    resolveNativeCryptoBackend()
+    return cachedKind
+}
+
 export function resolveNativeCryptoBackend(): NativeCryptoModule | null {
     if (cached !== undefined) return cached
     const backend = (process.env.ZAPO_NATIVE_BACKEND ?? 'auto').toLowerCase()
     cached = null
+    cachedKind = 'js'
     if (backend === 'js' || backend === 'none') return cached
     if (backend === 'napi' || backend === 'auto') {
-        try {
-            cached = require('@zapo-js/native') as NativeCryptoModule
-        } catch (error) {
-            if (!isBackendAbsence('napi', error)) warnLoadFailure('napi', error)
+        const customPath = process.env.ZAPO_NATIVE_PATH?.trim()
+        if (customPath) {
+            try {
+                cached = require(resolvePath(customPath)) as NativeCryptoModule
+                cachedKind = 'napi'
+            } catch (error) {
+                warnLoadFailure('napi', error)
+            }
+        }
+        if (cached === null) {
+            try {
+                cached = require('@zapo-js/native') as NativeCryptoModule
+                cachedKind = 'napi'
+            } catch (error) {
+                if (!isBackendAbsence('napi', error)) warnLoadFailure('napi', error)
+            }
         }
     }
     if (cached === null && (backend === 'wasm' || backend === 'auto')) {
         try {
             cached = loadWasmBackend()
+            cachedKind = 'wasm'
         } catch (error) {
             if (!isBackendAbsence('wasm', error)) warnLoadFailure('wasm', error)
         }

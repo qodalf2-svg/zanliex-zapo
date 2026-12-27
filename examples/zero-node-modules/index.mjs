@@ -1,9 +1,87 @@
+import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
+function configureNativeRustAddon() {
+    if (process.env.ZAPO_NATIVE_PATH) {
+        return
+    }
+    const candidates = [
+        path.join(__dirname, 'lib', 'zapo-native.node'),
+        path.resolve(__dirname, '..', '..', 'dist', 'bundle', 'zapo-native.node')
+    ]
+    for (const candidate of candidates) {
+        if (existsSync(candidate)) {
+            process.env.ZAPO_NATIVE_PATH = candidate
+            return
+        }
+    }
+}
+
+async function startRustMediaCore() {
+    const binPath = path.join(__dirname, 'lib', 'media-core')
+    if (!existsSync(binPath)) {
+        return null
+    }
+    const port = Number(process.env.MEDIA_CORE_PORT ?? '18791')
+    const url = `http://127.0.0.1:${port}`
+    const child = spawn(binPath, [], {
+        env: {
+            ...process.env,
+            MEDIA_CORE_PORT: String(port)
+        },
+        stdio: 'ignore'
+    })
+    child.unref()
+
+    let ready = false
+    for (let i = 0; i < 15; i += 1) {
+        try {
+            const res = await fetch(`${url}/health`, { signal: AbortSignal.timeout(400) })
+            if (res.ok) {
+                ready = true
+                break
+            }
+        } catch {
+            await new Promise((r) => setTimeout(r, 100))
+        }
+    }
+
+    if (!ready) {
+        try {
+            child.kill('SIGTERM')
+        } catch {}
+        return null
+    }
+
+    const postJson = async (endpoint, payload) => {
+        const res = await fetch(`${url}${endpoint}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        })
+        if (!res.ok) {
+            throw new Error(`media-core ${endpoint} failed (${res.status})`)
+        }
+        return res.json()
+    }
+
+    return {
+        url,
+        health: () => fetch(`${url}/health`).then((r) => r.json()),
+        fetchMedia: (payload) => postJson('/fetch', payload),
+        thumb: (payload) => postJson('/thumb', payload),
+        stop: () => {
+            try {
+                child.kill('SIGTERM')
+            } catch {}
+        }
+    }
+}
 
 async function loadZapoBundle() {
     const candidates = [
@@ -42,7 +120,11 @@ async function loadPlugins(pluginsDir) {
 function createZeroDepsStore(zapo, authPath) {
     const sqlite = zapo.createSqliteStore({
         path: authPath,
-        driver: 'auto'
+        driver: 'auto',
+        pragmas: {
+            cache_size: -2000,
+            mmap_size: 0
+        }
     })
     return zapo.createStore({
         backends: { sqlite },
@@ -63,7 +145,14 @@ function createZeroDepsStore(zapo, authPath) {
 }
 
 async function main() {
+    configureNativeRustAddon()
     const zapo = await loadZapoBundle()
+    const cryptoBackend =
+        typeof zapo.getNativeCryptoBackendKind === 'function'
+            ? zapo.getNativeCryptoBackendKind()
+            : 'js'
+    const mediaCore = await startRustMediaCore()
+
     const authPath = path.resolve(__dirname, '.auth', 'session.sqlite')
     await mkdir(path.dirname(authPath), { recursive: true })
 
@@ -80,7 +169,10 @@ async function main() {
             store,
             sessionId: process.env.SESSION_ID ?? 'default',
             deviceBrowser: 'Chrome',
-            deviceOsDisplayName: 'Linux'
+            deviceOsDisplayName: 'Linux',
+            history: {
+                enabled: process.env.HISTORY_SYNC === '1'
+            }
         },
         logger
     )
@@ -135,7 +227,16 @@ async function main() {
         }
 
         try {
-            await plugin.run({ client, event, m, plugins, prefixes, zapo })
+            await plugin.run({
+                client,
+                cryptoBackend,
+                event,
+                m,
+                mediaCore,
+                plugins,
+                prefixes,
+                zapo
+            })
         } catch (error) {
             logger.error('plugin failed', {
                 plugin: plugin.name ?? m.command,
@@ -146,13 +247,16 @@ async function main() {
     })
 
     const shutdown = async () => {
+        mediaCore?.stop()
         await client.disconnect().catch(() => undefined)
         process.exit(0)
     }
     process.on('SIGINT', () => void shutdown())
     process.on('SIGTERM', () => void shutdown())
 
-    console.log(`[bot] loaded ${plugins.length} plugin(s), 0 node_modules`)
+    console.log(
+        `[bot] loaded ${plugins.length} plugin(s) | 0 node_modules | crypto: ${cryptoBackend} | media-core: ${mediaCore ? 'active' : 'off'}`
+    )
     await client.connect()
 }
 

@@ -635,3 +635,8 @@ export type {
     WaUserJidTarget,
     WaUserJidTargetObject
 } from '@client/messaging/lid-pn'
+export {
+    getNativeCryptoBackendKind,
+    resolveNativeCryptoBackend,
+    type NativeCryptoModule
+} from '@crypto/nativeBackend'

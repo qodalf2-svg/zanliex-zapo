@@ -1,6 +1,8 @@
 dist
 packages/*/dist
 examples/zero-node-modules/lib/zapo.mjs
+examples/zero-node-modules/lib/zapo-native.node
+examples/zero-node-modules/lib/media-core
 .turbo
 node_modules
 .auth

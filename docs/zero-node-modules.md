@@ -1,4 +1,4 @@
-# Zero `node_modules` Single-File Bundle
+# Zero `node_modules` Single-File Bundle & Hybrid Rust Core
 
 `zanliex-zapo` has zero mandatory runtime dependencies. On Node.js `>= 22.13.0` (or Bun `>= 1.4.0`), you can deploy a full WhatsApp bot using a single bundled ESM file (`zapo.mjs`) with **no `node_modules` directory** and **no `npm install`** on the target server or panel.
 
@@ -9,6 +9,7 @@ Running `npm run build:bundle` creates `dist/bundle/zapo.mjs`, containing:
 - Complete `zanliex-zapo` library (`WaClient`, `ConsoleLogger`, `createStore`, `parseMessage`, `readViewOnce`, LID/PN resolver, group admin helpers, interactive/carousel/album/status builders, and protobuf definitions)
 - `@zapo-js/store-sqlite` (`createSqliteStore`) backed by Node's built-in `node:sqlite` (zero `better-sqlite3` native binary needed)
 - `BundledWebSocket` (pure-JS `ws` fallback for custom proxy agents or older runtimes)
+- `getNativeCryptoBackendKind()` and `ZAPO_NATIVE_PATH` support so you can drop a single compiled Rust `zapo-native.node` binary beside `zapo.mjs` with zero `node_modules`
 
 ## Building the Bundle
 
@@ -23,40 +24,25 @@ npm run build:bundle -- --copy-starter
 node scripts/build-bundle.mjs --out /path/to/my-bot/lib/zapo.mjs
 ```
 
-## Minimal Usage (0 `node_modules`)
+## Hybrid Rust Acceleration (Still 0 `node_modules`)
 
-```js
-import { ConsoleLogger, createSqliteStore, createStore, WaClient } from './lib/zapo.mjs'
+To move X25519 and XEdDSA crypto onto compiled Rust without installing `node_modules`:
 
-const sqlite = createSqliteStore({ path: '.auth/session.sqlite', driver: 'auto' })
-const store = createStore({
-    backends: { sqlite },
-    providers: {
-        auth: 'sqlite',
-        signal: 'sqlite',
-        preKey: 'sqlite',
-        session: 'sqlite',
-        identity: 'sqlite',
-        senderKey: 'sqlite',
-        appState: 'sqlite',
-        privacyToken: 'sqlite',
-        messages: 'sqlite',
-        threads: 'sqlite',
-        contacts: 'sqlite'
-    }
-})
-
-const client = new WaClient({ store, sessionId: 'default' }, new ConsoleLogger('info'))
-client.on('message', async (event) => {
-    const m = client.message.serialize(event)
-    if (m.command === 'ping') await m.reply('pong')
-})
-
-await client.connect()
+```bash
+cargo build --release --manifest-path packages/native/Cargo.toml
+cp packages/native/target/release/libzapo_native.so /path/to/bot/lib/zapo-native.node
 ```
 
-See [`examples/zero-node-modules/`](../examples/zero-node-modules/) for a complete plugin-based starter template.
+Set `ZAPO_NATIVE_PATH=./lib/zapo-native.node` (done automatically by `examples/zero-node-modules/index.mjs`).
 
-## Limitations
+## Low-RAM Panel Tuning (~50-60 MB RSS)
 
-- Native C++ addons (`sharp`, `canvas`, `better-sqlite3`, `playwright`) cannot be bundled into a single pure-JS file. Use system `ffmpeg` via `child_process`, built-in `node:sqlite`, and built-in `fetch` to stay completely `node_modules`-free.
+On unlimited-RAM containers (such as Pterodactyl panels with `memory = 0`), V8 defaults to a large heap. Start the bot with:
+
+```bash
+node --max-semi-space-size=1 --max-old-space-size=96 index.mjs
+```
+
+Combine with SQLite `pragmas: { cache_size: -2000, mmap_size: 0 }` and `history: { enabled: false }` when chat history archival is not needed.
+
+See [`examples/zero-node-modules/`](../examples/zero-node-modules/) for the complete plugin-based starter template.

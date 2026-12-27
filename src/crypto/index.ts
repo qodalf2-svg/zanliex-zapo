@@ -11,4 +11,9 @@ export {
     kemDecapsulate,
     kemEncapsulate
 } from '@crypto/kem/MlKem'
+export {
+    getNativeCryptoBackendKind,
+    resolveNativeCryptoBackend,
+    type NativeCryptoModule
+} from '@crypto/nativeBackend'
 export type { KemEncapsulation, KemKeyPair } from '@crypto/kem/types'
