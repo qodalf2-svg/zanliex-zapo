@@ -41,6 +41,7 @@ import {
     type WaSendQueue,
     type WaSendQueueOptions
 } from '@client/messaging/send-queue'
+import { ReplyWaiters, type WaWaitForReply } from '@client/messaging/wait-for-reply'
 import {
     createEphemeralObserver,
     persistIncomingEphemeralSetting
@@ -102,6 +103,7 @@ const SYNC_RELATED_PROTOCOL_TYPES = new Set<WaIncomingProtocolType>([
 /** @internal Implementation backing the exported {@link WaClient}. */
 class WaClientImpl extends EventEmitter {
     public readonly inboundGuard?: WaInboundGuard
+    private replies?: ReplyWaiters
     private readonly options!: Readonly<WaClientOptions>
     private readonly logger!: Logger
     private readonly stores!: ReturnType<WaClientOptions['store']['session']>
@@ -164,6 +166,7 @@ class WaClientImpl extends EventEmitter {
                 emitEvent: this.emit.bind(this),
                 hasEventListener: (event) => this.listenerCount(event) > 0,
                 handleIncomingMessageEvent: this.handleIncomingMessageEvent.bind(this),
+                waitForReply: this.waitForReply,
                 handleError: this.handleError.bind(this),
                 handleIncomingFrame: this.handleIncomingFrame.bind(this),
                 clearStoredState: this.clearStoredState.bind(this),
@@ -209,6 +212,7 @@ class WaClientImpl extends EventEmitter {
                 this.connectedAtMs = Date.now()
             } else if (event.status === 'close') {
                 this.connectedAtMs = null
+                this.replies?.disconnect()
             }
         })
         this.on('connection', (event) => {
@@ -636,6 +640,7 @@ class WaClientImpl extends EventEmitter {
      */
     public async disconnect(): Promise<void> {
         this.disconnects += 1
+        this.replies?.disconnect()
         this.deps.privacyCoordinator.stopAccountSyncRefresh()
         await this.pauseIncomingEventsAndWaitDrain()
         const writeBehindFlush = await this.writeBehind.flush(
@@ -735,6 +740,11 @@ class WaClientImpl extends EventEmitter {
         options?: WaResolveLidPnOptions
     ): Promise<string | null> {
         return this.deps.lidPnResolver.resolveLid(target, options)
+    }
+
+    public readonly waitForReply: WaWaitForReply = (target, options) => {
+        this.replies ??= new ReplyWaiters(this)
+        return this.replies.waitForReply(target, options)
     }
 
     /** Sends a group hidetag message mentioning group participants cleanly in one call. */
@@ -909,6 +919,7 @@ class WaClientImpl extends EventEmitter {
     }
 
     private async clearStoredState(): Promise<void> {
+        this.replies?.disconnect()
         await this.pauseIncomingEventsAndWaitDrain()
         const writeBehindDestroy = await this.writeBehind.destroy(
             this.options.writeBehind?.flushTimeoutMs

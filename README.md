@@ -88,6 +88,7 @@ await client.connect()
 - **Interactive / Native Flow messages** — quick replies, URL/copy buttons, and single-select menus (`client.message.sendInteractive`) — see [`docs/interactive.md`](docs/interactive.md).
 - **Album, `MessageBuilder`, list & reply helpers** — `client.message.sendAlbum`, `sendList`, `sendBuilt`, `extractInteractiveResponse` — see [`docs/album-and-helpers.md`](docs/album-and-helpers.md).
 - **View-once reader** — unwrap, decrypt, and re-send view-once media (`client.message.readViewOnce`, `forwardViewOnce`) — see [`docs/view-once.md`](docs/view-once.md).
+- **Multi-step prompts** — use `m.waitForReply()` to collect answers from one sender in a chat with a timeout, quote check and filter. See [Wait for a reply](docs/wait-for-reply.md).
 - **Message serializer** — normalize incoming events with command/args parsing, quoted context, and bound helpers (`parseMessage`, `client.message.serialize`) — see [`docs/message-serializer.md`](docs/message-serializer.md).
 - **Mini command router + guards** — zero-dependency command routing with aliases, middleware, bounded cooldowns, and `groupOnly` / `privateOnly` / `ownerOnly` / `adminOnly` / `botAdminOnly` guards (`createCommandRouter`) — see [`docs/command-router.md`](docs/command-router.md).
 - **Sticker EXIF builder** — zero-dependency WebP EXIF injection/reading (`addStickerExif`, `readStickerExif`, `stripStickerExif`, `client.message.sendSticker`) — see [`docs/sticker-exif.md`](docs/sticker-exif.md).

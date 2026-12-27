@@ -80,6 +80,7 @@ import {
     uploadMedia,
     type WaMediaMessageOptions
 } from '@client/messaging/messages'
+import type { WaWaitForReply } from '@client/messaging/wait-for-reply'
 import type {
     WaClientEventMap,
     WaClientOptions,
@@ -180,6 +181,7 @@ interface WaClientBuildRuntime {
     /** Whether anything is subscribed, for events whose payload costs something to build. */
     readonly hasEventListener: (event: keyof WaClientEventMap) => boolean
     readonly handleIncomingMessageEvent: (event: WaIncomingMessageEvent) => Promise<void>
+    readonly waitForReply?: WaWaitForReply
     readonly handleError: (error: Error) => void
     readonly handleIncomingFrame: (frame: Uint8Array) => Promise<void>
     readonly clearStoredState: () => Promise<void>
@@ -885,6 +887,7 @@ export function buildWaClientDependencies(input: {
     })
 
     const messageCoordinator = new WaMessageCoordinator({
+        waitForReply: runtime.waitForReply,
         messageDispatch,
         mediaTransfer,
         mediaRetry: mediaRetryRequester,

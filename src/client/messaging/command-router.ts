@@ -59,6 +59,7 @@ export interface WaCommandContext<
     readonly reply: WaSerializedMessage['reply']
     readonly send: WaSerializedMessage['send']
     readonly react: WaSerializedMessage['react']
+    readonly waitForReply: WaSerializedMessage['waitForReply']
 }
 
 export interface WaCommandDeniedContext<
@@ -547,7 +548,8 @@ export function createCommandRouter<
                 adminStatus,
                 reply: m.reply,
                 send: m.send,
-                react: m.react
+                react: m.react,
+                waitForReply: m.waitForReply
             }
 
             try {

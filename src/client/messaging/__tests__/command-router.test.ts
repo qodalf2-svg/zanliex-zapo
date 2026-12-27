@@ -76,6 +76,9 @@ function createFakeClient(opts: FakeClientOptions = {}) {
                     ...parsed,
                     event,
                     quoted: null,
+                    waitForReply: async () => {
+                        throw new Error('no messages queued')
+                    },
                     reply: async (content) => {
                         replies.push(content)
                         return createPublishResult('reply-1')
@@ -92,6 +95,7 @@ function createFakeClient(opts: FakeClientOptions = {}) {
                     download: async () => {
                         throw new Error('not implemented in fake client')
                     },
+                    downloadToFile: async () => undefined,
                     downloadBytes: async () => new Uint8Array()
                 }
             }

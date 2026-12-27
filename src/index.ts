@@ -641,6 +641,13 @@ export {
     type WaInboundGuardOptions,
     type WaInboundGuardStats
 } from '@client/messaging/inbound-guard'
+export {
+    type WaReplyTarget,
+    type WaWaitForReply,
+    WaWaitForReplyError,
+    type WaWaitForReplyErrorCode,
+    type WaWaitForReplyOptions
+} from '@client/messaging/wait-for-reply'
 export type {
     WaFindParticipantOptions,
     WaGroupAdminStatus,

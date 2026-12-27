@@ -18,6 +18,7 @@ import {
     type UploadResult,
     type WaMediaMessageOptions
 } from '@client/messaging/messages'
+import type { WaWaitForReply, WaWaitForReplyOptions } from '@client/messaging/wait-for-reply'
 import type {
     WaDownloadMediaOptions,
     WaIncomingAddonEvent,
@@ -117,6 +118,7 @@ import { resolveOptionalPositive, resolvePositive, tryAsNumber, tryAsString } fr
 import { longToNumber, toError } from '@util/primitives'
 
 export interface WaMessageCoordinatorDeps {
+    readonly waitForReply?: WaWaitForReply
     readonly messageDispatch: WaMessageDispatchCoordinator
     readonly mediaTransfer: WaMediaTransferClient
     /** Backs {@link WaMessageCoordinator.requestMediaReupload}. */
@@ -398,6 +400,9 @@ export interface WaBoundQuotedMessage extends WaSerializedQuotedMessage {
 export interface WaSerializedMessage extends Omit<WaParsedMessage<WaIncomingMessageKey>, 'quoted'> {
     readonly event: WaIncomingMessageEvent
     readonly quoted: WaBoundQuotedMessage | null
+    readonly waitForReply: (
+        options?: Omit<WaWaitForReplyOptions, 'senderJid'>
+    ) => Promise<WaSerializedMessage>
     readonly reply: (
         content: WaSendMessageContent,
         options?: WaSendMessageOptions
@@ -436,6 +441,7 @@ function toCarouselHeaderMediaContent(header: WaCarouselCardHeader): WaSendMedia
  * {@link WaClient.message}.
  */
 export class WaMessageCoordinator {
+    public readonly waitForReply: WaWaitForReply
     private readonly messageDispatch: WaMessageDispatchCoordinator
     private readonly mediaTransfer: WaMediaTransferClient
     private readonly mediaRetry: WaMediaRetryRequester
@@ -452,6 +458,9 @@ export class WaMessageCoordinator {
     private readonly getOwnJids: () => readonly (string | undefined)[]
 
     public constructor(deps: WaMessageCoordinatorDeps) {
+        this.waitForReply =
+            deps.waitForReply ??
+            (() => Promise.reject(new Error('waitForReply requires a WaClient')))
         this.messageDispatch = deps.messageDispatch
         this.mediaTransfer = deps.mediaTransfer
         this.mediaRetry = deps.mediaRetry
@@ -996,6 +1005,8 @@ export class WaMessageCoordinator {
             ...parsed,
             event,
             quoted,
+            waitForReply: (waitOptions) =>
+                this.waitForReply(event, { serializeOptions: options, ...waitOptions }),
             reply: (content: WaSendMessageContent, sendOptions: WaSendMessageOptions = {}) =>
                 this.send(parsed.chatJid, content, { ...sendOptions, quote: event }),
             send: (content: WaSendMessageContent, sendOptions: WaSendMessageOptions = {}) =>
