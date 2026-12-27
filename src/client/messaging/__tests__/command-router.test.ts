@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import test from 'node:test'
 
+import type { WaGroupMetadata } from '@client/coordinators/WaGroupCoordinator'
 import type { WaSerializedMessage } from '@client/coordinators/WaMessageCoordinator'
 import {
     createCommandRouter,
@@ -12,6 +13,44 @@ import type { WaGroupAdminStatus, WaResolvedLidPn } from '@client/messaging/lid-
 import type { WaIncomingMessageEvent } from '@client/types'
 import type { WaClient } from '@client/WaClient'
 import { parseMessage, type WaSerializeMessageOptions } from '@message/kinds/serializer'
+import type { WaMessagePublishResult } from '@message/types'
+
+function createPublishResult(id: string): WaMessagePublishResult {
+    return {
+        id,
+        attempts: 1,
+        ackNode: { tag: 'ack', attrs: { id } },
+        ack: { refreshLid: false }
+    }
+}
+
+function createFakeGroupMetadata(): WaGroupMetadata {
+    return {
+        jid: '120363000000000001@g.us',
+        subject: 'Test Group',
+        restrict: false,
+        announce: false,
+        isParentGroup: false,
+        isClosedCommunity: false,
+        defaultSubgroup: false,
+        generalSubgroup: false,
+        hiddenSubgroup: false,
+        allowNonAdminSubGroupCreation: false,
+        membershipApprovalEnabled: false,
+        noFrequentlyForwarded: false,
+        support: false,
+        suspended: false,
+        incognito: false,
+        allowAdminReports: false,
+        autoAddDisabled: false,
+        groupHistory: false,
+        capi: false,
+        groupSafetyCheck: false,
+        participantLabelEnabled: false,
+        limitSharingEnabled: false,
+        participants: []
+    }
+}
 
 interface FakeClientOptions {
     readonly adminStatus?: Partial<WaGroupAdminStatus>
@@ -39,21 +78,17 @@ function createFakeClient(opts: FakeClientOptions = {}) {
                     quoted: null,
                     reply: async (content) => {
                         replies.push(content)
-                        return { id: 'reply-1', to: parsed.chatJid, timestampSeconds: 1 }
+                        return createPublishResult('reply-1')
                     },
                     send: async (content) => {
                         replies.push(content)
-                        return { id: 'send-1', to: parsed.chatJid, timestampSeconds: 1 }
+                        return createPublishResult('send-1')
                     },
                     react: async (emoji) => {
                         replies.push({ react: emoji })
-                        return { id: 'react-1', to: parsed.chatJid, timestampSeconds: 1 }
+                        return createPublishResult('react-1')
                     },
-                    revoke: async () => ({
-                        id: 'revoke-1',
-                        to: parsed.chatJid,
-                        timestampSeconds: 1
-                    }),
+                    revoke: async () => createPublishResult('revoke-1'),
                     download: async () => {
                         throw new Error('not implemented in fake client')
                     },
@@ -72,11 +107,7 @@ function createFakeClient(opts: FakeClientOptions = {}) {
                     participant: null,
                     botParticipant: null,
                     admins: [],
-                    metadata: {
-                        groupJid: '120363000000000001@g.us',
-                        subject: 'Test Group',
-                        participants: []
-                    },
+                    metadata: createFakeGroupMetadata(),
                     ...opts.adminStatus
                 }
             }
