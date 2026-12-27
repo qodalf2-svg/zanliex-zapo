@@ -11,9 +11,16 @@ import { X25519 } from '@crypto/curves/X25519'
 import { WA_PAIRING_KDF_INFO } from '@protocol/constants'
 import { concatBytes, TEXT_ENCODER } from '@util/bytes'
 
-const CROCKFORD_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTVWXYZ'
+export const CROCKFORD_PAIRING_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTVWXYZ'
+export const PAIRING_CODE_LENGTH = 8
 export const PBKDF2_ITERATIONS = 2 << 16
 const PAIRING_AES_KEY_BYTES = 32
+const ALPHANUMERIC_PAIRING_CODE_RE = /^[A-Z0-9]{8}$/
+const ALPHANUMERIC_PREFIX_RE = /^[A-Z0-9]*$/
+
+export interface WaCustomPairingCodeOptions {
+    readonly strictCrockford?: boolean
+}
 
 export function encodeBytesToCrockford(bytes: Uint8Array): string {
     let bitCount = 0
@@ -23,34 +30,98 @@ export function encodeBytesToCrockford(bytes: Uint8Array): string {
         value = (value << 8) | bytes[i]
         bitCount += 8
         while (bitCount >= 5) {
-            out += CROCKFORD_ALPHABET[(value >>> (bitCount - 5)) & 31]
+            out += CROCKFORD_PAIRING_ALPHABET[(value >>> (bitCount - 5)) & 31]
             bitCount -= 5
         }
     }
     if (bitCount > 0) {
-        out += CROCKFORD_ALPHABET[(value << (5 - bitCount)) & 31]
+        out += CROCKFORD_PAIRING_ALPHABET[(value << (5 - bitCount)) & 31]
     }
     return out
 }
 
-export function normalizeCustomPairingCode(input: string): string {
-    const stripped = input.replace(/-/g, '').toUpperCase()
-    if (stripped.length !== 8) {
-        throw new Error(`custom pairing code must be 8 characters, got ${stripped.length}`)
+export function normalizeCustomPairingCode(
+    input: string,
+    options: WaCustomPairingCodeOptions = {}
+): string {
+    const stripped = input
+        .trim()
+        .toUpperCase()
+        .replace(/[\s_-]+/g, '')
+    if (stripped.length !== PAIRING_CODE_LENGTH) {
+        throw new Error(
+            `custom pairing code must be ${PAIRING_CODE_LENGTH} characters, got ${stripped.length}`
+        )
     }
-    for (let i = 0; i < stripped.length; i += 1) {
-        if (CROCKFORD_ALPHABET.indexOf(stripped[i]) < 0) {
-            throw new Error(
-                `custom pairing code contains invalid character "${stripped[i]}" (allowed: ${CROCKFORD_ALPHABET})`
-            )
+    if (!ALPHANUMERIC_PAIRING_CODE_RE.test(stripped)) {
+        throw new Error('custom pairing code must contain only ASCII letters and digits (A-Z, 0-9)')
+    }
+    if (options.strictCrockford) {
+        for (let i = 0; i < stripped.length; i += 1) {
+            if (CROCKFORD_PAIRING_ALPHABET.indexOf(stripped[i]) < 0) {
+                throw new Error(
+                    `custom pairing code contains invalid Crockford character "${stripped[i]}" (allowed: ${CROCKFORD_PAIRING_ALPHABET})`
+                )
+            }
         }
     }
     return stripped
 }
 
+export function isValidCustomPairingCode(
+    input: string,
+    options?: WaCustomPairingCodeOptions
+): boolean {
+    try {
+        normalizeCustomPairingCode(input, options)
+        return true
+    } catch {
+        return false
+    }
+}
+
+export function formatPairingCode(code: string): string {
+    const clean = code
+        .trim()
+        .toUpperCase()
+        .replace(/[\s_-]+/g, '')
+    if (!clean) {
+        return ''
+    }
+    return clean.match(/.{1,4}/g)!.join('-')
+}
+
+export async function generateCustomPairingCode(prefix = ''): Promise<string> {
+    const cleanPrefix = prefix
+        .trim()
+        .toUpperCase()
+        .replace(/[\s_-]+/g, '')
+    if (cleanPrefix.length > PAIRING_CODE_LENGTH) {
+        throw new Error(
+            `custom pairing code prefix must be at most ${PAIRING_CODE_LENGTH} characters, got ${cleanPrefix.length}`
+        )
+    }
+    if (!ALPHANUMERIC_PREFIX_RE.test(cleanPrefix)) {
+        throw new Error(
+            'custom pairing code prefix must contain only ASCII letters and digits (A-Z, 0-9)'
+        )
+    }
+    const remaining = PAIRING_CODE_LENGTH - cleanPrefix.length
+    if (remaining === 0) {
+        return cleanPrefix
+    }
+    const random = await randomBytesAsync(remaining)
+    let suffix = ''
+    for (let i = 0; i < remaining; i += 1) {
+        suffix += CROCKFORD_PAIRING_ALPHABET[random[i] & 31]
+    }
+    return `${cleanPrefix}${suffix}`
+}
+
 export async function createCompanionHello(
     options: {
         readonly customCode?: string
+        readonly strictCrockford?: boolean
     } = {}
 ): Promise<{
     readonly pairingCode: string
@@ -58,7 +129,11 @@ export async function createCompanionHello(
     readonly wrappedCompanionEphemeralPub: Uint8Array
 }> {
     const normalizedCustomCode =
-        options.customCode !== undefined ? normalizeCustomPairingCode(options.customCode) : null
+        options.customCode !== undefined
+            ? normalizeCustomPairingCode(options.customCode, {
+                  strictCrockford: options.strictCrockford
+              })
+            : null
     const [companionEphemeralKeyPair, salt, counter, codeBytes] = await Promise.all([
         X25519.generateKeyPair(),
         randomBytesAsync(32),

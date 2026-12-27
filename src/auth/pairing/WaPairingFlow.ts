@@ -36,6 +36,66 @@ import type { BinaryNode } from '@transport/types'
 import { concatBytes, decodeProtoBytes, uint8Equal, uint8TimingSafeEqual } from '@util/bytes'
 import { toError } from '@util/primitives'
 
+export interface WaRequestPairingCodeOptions {
+    readonly customCode?: string
+    readonly shouldShowPushNotification?: boolean
+    readonly strictCrockford?: boolean
+    readonly defaultCountryCode?: string
+}
+
+export function normalizePairingPhoneNumber(
+    phoneNumber: string,
+    defaultCountryCode?: string
+): string {
+    let digits = phoneNumber.replace(/\D/g, '')
+    if (!digits) {
+        throw new Error('phone number is empty after normalization')
+    }
+    if (defaultCountryCode) {
+        const cc = defaultCountryCode.replace(/\D/g, '')
+        if (cc && digits.startsWith('0')) {
+            digits = `${cc}${digits.slice(1)}`
+        }
+    }
+    return digits
+}
+
+export function resolvePairingCodeRequestArgs(
+    shouldShowPushNotificationOrCustomCodeOrOptions?:
+        | boolean
+        | string
+        | WaRequestPairingCodeOptions,
+    customCode?: string
+): {
+    readonly shouldShowPushNotification: boolean
+    readonly customCode?: string
+    readonly strictCrockford?: boolean
+    readonly defaultCountryCode?: string
+} {
+    if (typeof shouldShowPushNotificationOrCustomCodeOrOptions === 'string') {
+        return {
+            shouldShowPushNotification: true,
+            customCode: shouldShowPushNotificationOrCustomCodeOrOptions
+        }
+    }
+    if (
+        typeof shouldShowPushNotificationOrCustomCodeOrOptions === 'object' &&
+        shouldShowPushNotificationOrCustomCodeOrOptions !== null
+    ) {
+        return {
+            shouldShowPushNotification:
+                shouldShowPushNotificationOrCustomCodeOrOptions.shouldShowPushNotification ?? true,
+            customCode: shouldShowPushNotificationOrCustomCodeOrOptions.customCode,
+            strictCrockford: shouldShowPushNotificationOrCustomCodeOrOptions.strictCrockford,
+            defaultCountryCode: shouldShowPushNotificationOrCustomCodeOrOptions.defaultCountryCode
+        }
+    }
+    return {
+        shouldShowPushNotification: shouldShowPushNotificationOrCustomCodeOrOptions ?? true,
+        customCode
+    }
+}
+
 interface ActivePairingSession {
     readonly ref?: Uint8Array
     readonly createdAtSeconds: number
@@ -98,21 +158,51 @@ export class WaPairingFlow {
         this.pairingSession = null
     }
 
+    public requestPairingCode(
+        phoneNumber: string,
+        shouldShowPushNotification?: boolean,
+        customCode?: string
+    ): Promise<string>
+    public requestPairingCode(phoneNumber: string, customCode: string): Promise<string>
+    public requestPairingCode(
+        phoneNumber: string,
+        options: WaRequestPairingCodeOptions
+    ): Promise<string>
     public async requestPairingCode(
         phoneNumber: string,
-        shouldShowPushNotification = true,
+        shouldShowPushNotificationOrCustomCodeOrOptions?:
+            | boolean
+            | string
+            | WaRequestPairingCodeOptions,
         customCode?: string
     ): Promise<string> {
+        const resolved = resolvePairingCodeRequestArgs(
+            shouldShowPushNotificationOrCustomCodeOrOptions,
+            customCode
+        )
         this.opts.logger.info('requesting pairing code', {
-            shouldShowPushNotification,
-            hasCustomCode: customCode !== undefined
+            shouldShowPushNotification: resolved.shouldShowPushNotification,
+            hasCustomCode: resolved.customCode !== undefined
         })
         const normalizedCustomCode =
-            customCode !== undefined ? normalizeCustomPairingCode(customCode) : undefined
+            resolved.customCode !== undefined
+                ? normalizeCustomPairingCode(resolved.customCode, {
+                      strictCrockford: resolved.strictCrockford
+                  })
+                : undefined
         const credentials = this.requireCredentials()
-        const phoneJid = parsePhoneJid(phoneNumber)
+        const normalizedPhone = normalizePairingPhoneNumber(
+            phoneNumber,
+            resolved.defaultCountryCode
+        )
+        const phoneJid = parsePhoneJid(normalizedPhone)
         const [session] = await Promise.all([
-            this.sendCompanionHello(phoneJid, shouldShowPushNotification, normalizedCustomCode),
+            this.sendCompanionHello(
+                phoneJid,
+                resolved.shouldShowPushNotification,
+                normalizedCustomCode,
+                resolved.strictCrockford
+            ),
             this.rotateAdvSecret(credentials)
         ])
         this.pairingSession = session
@@ -541,11 +631,12 @@ export class WaPairingFlow {
     private async sendCompanionHello(
         phoneJid: string,
         shouldShowPushNotification: boolean,
-        customCode: string | undefined
+        customCode: string | undefined,
+        strictCrockford?: boolean
     ): Promise<ActivePairingSession> {
         const credentials = this.requireCredentials()
         const createdAtSeconds = Math.floor(Date.now() / 1000)
-        const companionHello = await createCompanionHello({ customCode })
+        const companionHello = await createCompanionHello({ customCode, strictCrockford })
         const browserDisplayName = getWaBrowserDisplayName(this.opts.device.browser)
 
         const response = await this.opts.socket.query(
@@ -603,7 +694,8 @@ export class WaPairingFlow {
             const session = await this.sendCompanionHello(
                 previous.phoneJid,
                 false,
-                previous.pairingCode
+                previous.pairingCode,
+                false
             )
             if (!isCurrent()) {
                 this.opts.logger.debug('pairing code re-registration superseded')

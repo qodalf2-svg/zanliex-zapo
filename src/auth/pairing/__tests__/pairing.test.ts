@@ -5,9 +5,13 @@ import { buildSignedCompanionIdentity, preparePrimaryHello } from '@auth/pairing
 import {
     completeCompanionFinish,
     createCompanionHello,
+    formatPairingCode,
+    generateCustomPairingCode,
+    isValidCustomPairingCode,
+    normalizeCustomPairingCode,
     PBKDF2_ITERATIONS
 } from '@auth/pairing/pairing-code-crypto'
-import { WaPairingFlow } from '@auth/pairing/WaPairingFlow'
+import { normalizePairingPhoneNumber, WaPairingFlow } from '@auth/pairing/WaPairingFlow'
 import { WaQrFlow } from '@auth/pairing/WaQrFlow'
 import type { WaAuthCredentials } from '@auth/types'
 import { randomBytesAsync, X25519 } from '@crypto'
@@ -516,4 +520,96 @@ test('qr flow keeps hasQr true while emitting last ref', async (t) => {
     t.after(() => {
         qrFlow?.clear()
     })
+})
+
+test('custom pairing code helpers normalize, format, validate, and generate 8-char codes', async () => {
+    assert.equal(normalizeCustomPairingCode('zanx-zapo'), 'ZANXZAPO')
+    assert.equal(normalizeCustomPairingCode('  akira 001 '), 'AKIRA001')
+    assert.equal(normalizeCustomPairingCode('bot_indo1'), 'BOTINDO1')
+    assert.equal(formatPairingCode('ZANXZAPO'), 'ZANX-ZAPO')
+    assert.equal(formatPairingCode('zanx zapo'), 'ZANX-ZAPO')
+    assert.equal(formatPairingCode('   '), '')
+
+    assert.equal(isValidCustomPairingCode('ZANXZAPO'), true)
+    assert.equal(isValidCustomPairingCode('ZANXZAPO', { strictCrockford: true }), false)
+    assert.equal(isValidCustomPairingCode('ZANX2345', { strictCrockford: true }), true)
+    assert.equal(isValidCustomPairingCode('SHORT'), false)
+    assert.equal(isValidCustomPairingCode('ZANXZAP!'), false)
+
+    assert.throws(
+        () => normalizeCustomPairingCode('ZANXZAPO', { strictCrockford: true }),
+        /invalid Crockford character "O"/
+    )
+    assert.throws(() => normalizeCustomPairingCode('ZANX'), /must be 8 characters/)
+    assert.throws(() => normalizeCustomPairingCode('ZANX@123'), /ASCII letters and digits/)
+
+    const generated = await generateCustomPairingCode()
+    assert.equal(generated.length, 8)
+    assert.equal(isValidCustomPairingCode(generated, { strictCrockford: true }), true)
+
+    const withPrefix = await generateCustomPairingCode('zanx')
+    assert.equal(withPrefix.length, 8)
+    assert.ok(withPrefix.startsWith('ZANX'))
+
+    await assert.rejects(() => generateCustomPairingCode('123456789'), /at most 8 characters/)
+    await assert.rejects(() => generateCustomPairingCode('ZANX!'), /ASCII letters and digits/)
+
+    assert.equal(normalizePairingPhoneNumber('0812-3456-7890', '62'), '6281234567890')
+    assert.equal(normalizePairingPhoneNumber('+62 812 3456 7890', '62'), '6281234567890')
+    assert.throws(() => normalizePairingPhoneNumber('---'), /empty after normalization/)
+})
+
+test('requestPairingCode supports Baileys 2-arg custom code, options object, and reconnect re-arm', async () => {
+    const ctx = await setupLinkCode()
+
+    const code = await ctx.flow.requestPairingCode('6281234567890', 'zanx-zapo')
+    assert.equal(code, 'ZANXZAPO')
+    assert.equal(ctx.hellos.length, 1)
+    assert.equal(
+        (ctx.hellos[0].content as BinaryNode[])[0].attrs.jid,
+        '6281234567890@s.whatsapp.net'
+    )
+    assert.equal(
+        (ctx.hellos[0].content as BinaryNode[])[0].attrs.should_show_push_notification,
+        'true'
+    )
+
+    // Reconnect re-arms the same custom code containing non-Crockford letters like O
+    await ctx.flow.handleIncomingIqSet(ctx.pairDevice)
+    await waitUntil(() => ctx.hellos.length === 2)
+    await ctx.flow.handleLinkCodeNotification(await ctx.primaryHello('ref-2', code, ctx.hellos[1]))
+    assert.equal(ctx.finishes.length, 1)
+
+    const ctx2 = await setupLinkCode()
+    const code2 = await ctx2.flow.requestPairingCode('0812-3456-7890', {
+        customCode: 'akira 001',
+        defaultCountryCode: '62',
+        shouldShowPushNotification: false
+    })
+    assert.equal(code2, 'AKIRA001')
+    assert.equal(
+        (ctx2.hellos[0].content as BinaryNode[])[0].attrs.jid,
+        '6281234567890@s.whatsapp.net'
+    )
+    assert.equal(
+        (ctx2.hellos[0].content as BinaryNode[])[0].attrs.should_show_push_notification,
+        'false'
+    )
+
+    const ctx3 = await setupLinkCode()
+    const code3 = await ctx3.flow.requestPairingCode('6281234567890', false, 'BOT00001')
+    assert.equal(code3, 'BOT00001')
+    assert.equal(
+        (ctx3.hellos[0].content as BinaryNode[])[0].attrs.should_show_push_notification,
+        'false'
+    )
+
+    await assert.rejects(
+        () =>
+            ctx3.flow.requestPairingCode('6281234567890', {
+                customCode: 'ZANXZAPO',
+                strictCrockford: true
+            }),
+        /invalid Crockford character/
+    )
 })

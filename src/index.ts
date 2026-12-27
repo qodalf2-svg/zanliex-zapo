@@ -772,3 +772,16 @@ export {
     type WaShutdownStoppableLike,
     type WaShutdownStoreLike
 } from '@client/runtime/lifecycle'
+export {
+    CROCKFORD_PAIRING_ALPHABET,
+    formatPairingCode,
+    generateCustomPairingCode,
+    isValidCustomPairingCode,
+    normalizeCustomPairingCode,
+    PAIRING_CODE_LENGTH,
+    type WaCustomPairingCodeOptions
+} from '@auth/pairing/pairing-code-crypto'
+export {
+    normalizePairingPhoneNumber,
+    type WaRequestPairingCodeOptions
+} from '@auth/pairing/WaPairingFlow'

@@ -4,7 +4,11 @@ import {
     loadOrCreateCredentials,
     persistCredentials
 } from '@auth/credentials-flow'
-import { WaPairingFlow } from '@auth/pairing/WaPairingFlow'
+import {
+    resolvePairingCodeRequestArgs,
+    WaPairingFlow,
+    type WaRequestPairingCodeOptions
+} from '@auth/pairing/WaPairingFlow'
 import { WaQrFlow } from '@auth/pairing/WaQrFlow'
 import { type WaShortcakeAssertionSigner, WaShortcakeFlow } from '@auth/pairing/WaShortcakeFlow'
 import type {
@@ -528,17 +532,32 @@ export class WaAuthClient {
      * await new Promise<void>((resolve) => client.once('auth_paired', () => resolve()))
      * ```
      */
+    public requestPairingCode(
+        phoneNumber: string,
+        shouldShowPushNotification?: boolean,
+        customCode?: string
+    ): Promise<string>
+    public requestPairingCode(phoneNumber: string, customCode: string): Promise<string>
+    public requestPairingCode(
+        phoneNumber: string,
+        options: WaRequestPairingCodeOptions
+    ): Promise<string>
     public async requestPairingCode(
         phoneNumber: string,
-        shouldShowPushNotification = true,
+        shouldShowPushNotificationOrCustomCodeOrOptions?:
+            | boolean
+            | string
+            | WaRequestPairingCodeOptions,
         customCode?: string
     ): Promise<string> {
         this.requireConnected()
         this.requireCredentials()
         this.logger.debug('auth client requesting pairing code')
-        return this.runHandled(() =>
-            this.pairingFlow.requestPairingCode(phoneNumber, shouldShowPushNotification, customCode)
+        const resolved = resolvePairingCodeRequestArgs(
+            shouldShowPushNotificationOrCustomCodeOrOptions,
+            customCode
         )
+        return this.runHandled(() => this.pairingFlow.requestPairingCode(phoneNumber, resolved))
     }
 
     /** Fetches the ISO country code the server resolved for the current account. */

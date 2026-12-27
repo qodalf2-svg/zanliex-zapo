@@ -215,10 +215,10 @@ async function main() {
             return
         }
         pairingRequested = true
-        void client.auth
-            .requestPairingCode(pairPhone, true, pairCustomCode)
+        void client
+            .requestPairingCode(pairPhone, { customCode: pairCustomCode })
             .then((code) => {
-                console.log(`\n[PAIRING CODE] ${code}\n`)
+                console.log(`\n[PAIRING CODE] ${zapo.formatPairingCode(code)}\n`)
             })
             .catch((error) => {
                 pairingRequested = false

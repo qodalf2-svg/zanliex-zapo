@@ -1,6 +1,10 @@
 import { EventEmitter } from 'node:events'
 
 import type { WaAppStateSyncClient } from '@appstate/sync/WaAppStateSyncClient'
+import {
+    resolvePairingCodeRequestArgs,
+    type WaRequestPairingCodeOptions
+} from '@auth/pairing/WaPairingFlow'
 import type { WaAuthClient } from '@auth/WaAuthClient'
 import {
     attachAutoReconnect,
@@ -770,6 +774,35 @@ class WaClientImpl extends EventEmitter {
             logger: this.logger,
             ...options
         })
+    }
+
+    /**
+     * Requests an 8-character link-code pairing token (random or custom, e.g. 'ZANXZAPO').
+     * Supports Baileys-style `(phone, customCode)`, options object, or `(phone, showPush, customCode)`.
+     */
+    public requestPairingCode(
+        phoneNumber: string,
+        shouldShowPushNotification?: boolean,
+        customCode?: string
+    ): Promise<string>
+    public requestPairingCode(phoneNumber: string, customCode: string): Promise<string>
+    public requestPairingCode(
+        phoneNumber: string,
+        options: WaRequestPairingCodeOptions
+    ): Promise<string>
+    public requestPairingCode(
+        phoneNumber: string,
+        shouldShowPushNotificationOrCustomCodeOrOptions?:
+            | boolean
+            | string
+            | WaRequestPairingCodeOptions,
+        customCode?: string
+    ): Promise<string> {
+        const resolved = resolvePairingCodeRequestArgs(
+            shouldShowPushNotificationOrCustomCodeOrOptions,
+            customCode
+        )
+        return this.deps.authClient.requestPairingCode(phoneNumber, resolved)
     }
 
     /** Auth client: pairing, credentials, registration state. */
