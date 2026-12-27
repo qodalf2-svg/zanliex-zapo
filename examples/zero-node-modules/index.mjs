@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+
+import { createPluginManager } from './plugin-loader.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -142,25 +143,6 @@ async function loadZapoBundle() {
     )
 }
 
-async function loadPlugins(pluginsDir) {
-    const plugins = []
-    if (!existsSync(pluginsDir)) {
-        return plugins
-    }
-    const entries = await readdir(pluginsDir)
-    for (const entry of entries.sort()) {
-        if (!entry.endsWith('.mjs') && !entry.endsWith('.js')) {
-            continue
-        }
-        const mod = await import(pathToFileURL(path.join(pluginsDir, entry)).href)
-        const plugin = mod.default ?? mod
-        if (plugin && typeof plugin.run === 'function') {
-            plugins.push(plugin)
-        }
-    }
-    return plugins
-}
-
 async function main() {
     const nativeTarget = detectNativeTarget()
     configureNativeRustAddon(nativeTarget)
@@ -175,9 +157,14 @@ async function main() {
         .split(',')
         .map((item) => item.trim())
         .filter(Boolean)
-    const plugins = await loadPlugins(path.join(__dirname, 'plugins'))
 
     const logger = new zapo.ConsoleLogger(process.env.LOG_LEVEL ?? 'info')
+    const pluginManager = createPluginManager({
+        dir: path.join(__dirname, 'plugins'),
+        logger
+    })
+    const initialPlugins = await pluginManager.loadAll()
+    const hotReloadActive = process.env.HOT_RELOAD !== '0' ? pluginManager.watch() : false
     const store = zapo.createSingleFileStore({
         path: path.join(__dirname, '.auth', 'session.sqlite'),
         mailbox: true
@@ -236,10 +223,7 @@ async function main() {
             return
         }
 
-        const plugin = plugins.find((item) => {
-            const cmds = Array.isArray(item.command) ? item.command : [item.command]
-            return cmds.includes(m.command)
-        })
+        const plugin = pluginManager.findByCommand(m.command)
         if (!plugin) {
             return
         }
@@ -252,7 +236,8 @@ async function main() {
                 m,
                 mediaCore,
                 nativeTarget,
-                plugins,
+                pluginManager,
+                plugins: pluginManager.list(),
                 prefixes,
                 zapo
             })
@@ -266,6 +251,7 @@ async function main() {
     })
 
     const shutdown = async () => {
+        pluginManager.close()
         mediaCore?.stop()
         await client.disconnect().catch(() => undefined)
         await store.destroy()
@@ -275,7 +261,7 @@ async function main() {
     process.on('SIGTERM', () => void shutdown())
 
     console.log(
-        `[bot] loaded ${plugins.length} plugin(s) | 0 node_modules | target: ${nativeTarget} | crypto: ${cryptoBackend} | media-core: ${mediaCore ? 'active' : 'off'}`
+        `[bot] loaded ${initialPlugins.loaded} plugin(s) | hot-reload: ${hotReloadActive ? 'on' : 'off'} | 0 node_modules | target: ${nativeTarget} | crypto: ${cryptoBackend} | media-core: ${mediaCore ? 'active' : 'off'}`
     )
     await client.connect()
 }

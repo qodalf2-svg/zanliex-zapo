@@ -42,8 +42,13 @@ The starter calls `createSingleFileStore` with the built-in SQLite driver and st
 
 See the [single-file store guide](../../docs/zero-node-modules.md#keep-auth-and-sessions-in-one-file) for recovery and backup instructions.
 
+## Hot-Reload Plugins
+
+Any `.mjs` or `.js` file saved inside `plugins/` is automatically reloaded via `plugin-loader.mjs` without restarting the bot or dropping the WhatsApp connection. If a modified plugin fails to parse or throws on load, the previous healthy version stays active and the error is logged. Set `HOT_RELOAD=0` to disable file watching.
+
 ## Included Commands
 
 - `!ping` — latency, Node version, detected target, RSS memory, and Rust backend status
 - `!menu` — auto-generated list of plugins in `plugins/`
 - `!whoami` — demonstrates built-in LID <-> PN resolution and group admin detection
+- `!reload` — manually reloads all plugins in `plugins/` on demand
