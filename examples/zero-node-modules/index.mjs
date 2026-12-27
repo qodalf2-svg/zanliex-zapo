@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -161,33 +161,6 @@ async function loadPlugins(pluginsDir) {
     return plugins
 }
 
-function createZeroDepsStore(zapo, authPath) {
-    const sqlite = zapo.createSqliteStore({
-        path: authPath,
-        driver: 'auto',
-        pragmas: {
-            cache_size: -2000,
-            mmap_size: 0
-        }
-    })
-    return zapo.createStore({
-        backends: { sqlite },
-        providers: {
-            auth: 'sqlite',
-            signal: 'sqlite',
-            preKey: 'sqlite',
-            session: 'sqlite',
-            identity: 'sqlite',
-            senderKey: 'sqlite',
-            appState: 'sqlite',
-            privacyToken: 'sqlite',
-            messages: 'sqlite',
-            threads: 'sqlite',
-            contacts: 'sqlite'
-        }
-    })
-}
-
 async function main() {
     const nativeTarget = detectNativeTarget()
     configureNativeRustAddon(nativeTarget)
@@ -198,9 +171,6 @@ async function main() {
             : 'js'
     const mediaCore = await startRustMediaCore(nativeTarget)
 
-    const authPath = path.resolve(__dirname, '.auth', 'session.sqlite')
-    await mkdir(path.dirname(authPath), { recursive: true })
-
     const prefixes = (process.env.BOT_PREFIXES ?? '.,!,/')
         .split(',')
         .map((item) => item.trim())
@@ -208,7 +178,10 @@ async function main() {
     const plugins = await loadPlugins(path.join(__dirname, 'plugins'))
 
     const logger = new zapo.ConsoleLogger(process.env.LOG_LEVEL ?? 'info')
-    const store = createZeroDepsStore(zapo, authPath)
+    const store = zapo.createSingleFileStore({
+        path: path.join(__dirname, '.auth', 'session.sqlite'),
+        mailbox: true
+    })
     const client = new zapo.WaClient(
         {
             store,
@@ -295,6 +268,7 @@ async function main() {
     const shutdown = async () => {
         mediaCore?.stop()
         await client.disconnect().catch(() => undefined)
+        await store.destroy()
         process.exit(0)
     }
     process.on('SIGINT', () => void shutdown())

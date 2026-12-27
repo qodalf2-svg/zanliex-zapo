@@ -7,7 +7,7 @@
 Running `npm run build:bundle` creates `dist/bundle/zapo.mjs`, containing:
 
 - Complete `zanliex-zapo` library (`WaClient`, `ConsoleLogger`, `createStore`, `parseMessage`, `readViewOnce`, LID/PN resolver, group admin helpers, interactive/carousel/album/status builders, and protobuf definitions)
-- `@zapo-js/store-sqlite` (`createSqliteStore`) backed by Node's built-in `node:sqlite` (zero `better-sqlite3` native binary needed)
+- `createSingleFileStore` for a ready-to-use store and `createSqliteStore` for custom provider setups
 - `BundledWebSocket` (pure-JS `ws` fallback for custom proxy agents or older runtimes)
 - `getNativeCryptoBackendKind()` and `ZAPO_NATIVE_PATH` support so you can drop a single compiled Rust `.node` binary beside `zapo.mjs` with zero `node_modules`
 
@@ -23,6 +23,22 @@ npm run build:bundle -- --copy-starter
 # Custom output path
 node scripts/build-bundle.mjs --out /path/to/my-bot/lib/zapo.mjs
 ```
+
+## Keep auth and sessions in one file
+
+```js
+import { createSingleFileStore, WaClient } from './zapo.mjs'
+
+const store = createSingleFileStore()
+const client = new WaClient({ store, sessionId: 'default' })
+await client.connect()
+```
+
+The helper creates `.auth/session.sqlite` under the working directory. It selects the built-in `node:sqlite` on Node.js 22.13+ and `bun:sqlite` on Bun. It stores credentials, Signal keys and sessions, sender keys, app state and privacy tokens. Caches stay in memory. Reuse the same file and `sessionId` after a restart. Different session IDs have separate records.
+
+Pass a path directly with `createSingleFileStore('/data/bot.sqlite')`. Use `createSingleFileStore({ path: '/data/bot.sqlite', mailbox: true })` to include messages, threads and contacts. The starter keeps its existing path and enables this option. The helper uses the same schema as `createSqliteStore`. Stop any earlier process before switching.
+
+SQLite uses `synchronous=FULL` and a temporary rollback journal during writes. After an abrupt stop, leave any `-journal` file in place so SQLite can recover on the next open. Only committed writes survive. Keep the database private and on persistent storage. For a clean shutdown, await `client.disconnect()` and then `store.destroy()` before copying the file.
 
 ## Hybrid Rust Acceleration (Still 0 `node_modules`)
 
@@ -74,6 +90,6 @@ On unlimited-RAM containers (such as Pterodactyl panels with `memory = 0`), V8 d
 node --max-semi-space-size=1 --max-old-space-size=96 index.mjs
 ```
 
-Combine with SQLite `pragmas: { cache_size: -2000, mmap_size: 0 }` and `history: { enabled: false }` when chat history archival is not needed.
+`createSingleFileStore()` already sets `cache_size: -2000` and `mmap_size: 0`. Set `history: { enabled: false }` on the client when you do not need history sync.
 
 See [`examples/zero-node-modules/`](../examples/zero-node-modules/) for the complete plugin-based starter template.

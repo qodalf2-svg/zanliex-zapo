@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -8,6 +8,7 @@ import type { SignalAddress } from 'zapo-js/signal'
 import { isBunRuntime } from 'zapo-js/util'
 
 import { openSqliteConnection } from '../connection'
+import { createSingleFileStore } from '../createSingleFileStore'
 import { WaIdentitySqliteStore } from '../identity.store'
 import { WaPreKeySqliteStore } from '../pre-key.store'
 import type { WaSqliteDriver } from '../types'
@@ -66,6 +67,56 @@ async function withTempDir<T>(prefix: string, run: (dir: string) => Promise<T>):
         await rm(dir, { recursive: true, force: true })
     }
 }
+
+test('single-file store requires a persistent path', () => {
+    for (const path of ['', '  ', ':memory:']) {
+        assert.throws(() => createSingleFileStore({ path }), /database file path/)
+    }
+})
+
+test('single-file store creates private storage and only archives the mailbox on request', async (t) => {
+    if (!isBunRuntime() && !(await hasNodeSqlite())) {
+        t.skip('built-in SQLite is unavailable on this runtime')
+        return
+    }
+    await withTempDir('zapo-single-file-', async (dir) => {
+        const folder = join(dir, '.auth')
+        const path = join(folder, 'session.sqlite')
+        const address = makeAddress('5511900000001', 0)
+        const contact = { jid: '5511900000001@s.whatsapp.net', lastUpdatedMs: 123 }
+        const store = createSingleFileStore(path)
+        try {
+            const session = store.session('first')
+            await session.identity.setRemoteIdentity(address, makeBytes(32, 1))
+            await session.contacts.upsert(contact)
+            assert.deepEqual(await readdir(folder), ['session.sqlite'])
+            if (process.platform !== 'win32') {
+                assert.equal((await stat(folder)).mode & 0o077, 0)
+                assert.equal((await stat(path)).mode & 0o077, 0)
+            }
+        } finally {
+            await store.destroy()
+        }
+
+        const archive = createSingleFileStore({ path, mailbox: true })
+        try {
+            const session = archive.session('first')
+            assert.deepEqual(await session.identity.getRemoteIdentity(address), makeBytes(32, 1))
+            assert.equal(await session.contacts.getByJid(contact.jid), null)
+            await session.contacts.upsert(contact)
+        } finally {
+            await archive.destroy()
+        }
+
+        const reopened = createSingleFileStore({ path, mailbox: true })
+        try {
+            const saved = await reopened.session('first').contacts.getByJid(contact.jid)
+            assert.equal(saved?.lastUpdatedMs, 123)
+        } finally {
+            await reopened.destroy()
+        }
+    })
+})
 
 test('node:sqlite driver opens and reports itself', async (t) => {
     if (!(await hasNodeSqlite())) {
@@ -221,7 +272,7 @@ test('auto driver prefers better-sqlite3 when the addon is installed', async (t)
  * environment. CI drops the addon for one job so this branch - the whole
  * reason the node driver exists - is actually executed somewhere.
  */
-test('auto driver falls back to node:sqlite when the addon is absent', async (t) => {
+test('auto driver falls back to node:sqlite when the addon is missing or unusable', async (t) => {
     if (isBunRuntime()) {
         t.skip('auto resolves to bun:sqlite under Bun, before any addon lookup')
         return

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createPrivateKey, createPublicKey, diffieHellman, randomBytes } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -85,6 +85,57 @@ function smokeNativeAddon(addonPath) {
     )
 }
 
+async function smokeSingleFileStore(zapo, dir) {
+    const authDir = path.join(dir, '.auth')
+    const options = { path: path.join(authDir, 'session.sqlite') }
+    const sessionId = 'fallback-smoke'
+    const address = { user: '42', server: 's.whatsapp.net', device: 1 }
+    const store = zapo.createSingleFileStore(options)
+    let credentials
+    const rootKey = randomBytes(32)
+    try {
+        const client = new zapo.WaClient({ store, sessionId }, zapo.createNoopLogger())
+        credentials = await client.auth.loadOrCreateCredentials()
+        const session = store.session(sessionId)
+        await session.session.setSession(address, {
+            local: { regId: 1, pubKey: randomBytes(33) },
+            remote: { regId: 2, pubKey: randomBytes(33) },
+            rootKey,
+            sendChain: {
+                ratchetKey: { pubKey: randomBytes(33), privKey: randomBytes(32) },
+                nextMsgIndex: 3,
+                chainKey: randomBytes(32)
+            },
+            recvChains: [],
+            initialExchangeInfo: null,
+            prevSendChainHighestIndex: 0,
+            aliceBaseKey: null,
+            prevSessions: []
+        })
+        assert.deepEqual(await readdir(authDir), ['session.sqlite'])
+    } finally {
+        await store.destroy()
+    }
+
+    const reopened = zapo.createSingleFileStore(options)
+    try {
+        const restored = reopened.session(sessionId)
+        const auth = await restored.auth.load()
+        assert.ok(auth)
+        assert.deepEqual(Buffer.from(auth.advSecretKey), Buffer.from(credentials.advSecretKey))
+        const record = await restored.session.getSession(address)
+        assert.ok(record)
+        assert.deepEqual(Buffer.from(record.rootKey), rootKey)
+        assert.equal(record.sendChain.nextMsgIndex, 3)
+        const other = reopened.session('other')
+        assert.equal(await other.auth.load(), null)
+        assert.equal(await other.session.getSession(address), null)
+    } finally {
+        await reopened.destroy()
+    }
+    console.log('[smoke] single-file SQLite auth and Signal session restored')
+}
+
 async function smokeBundleFallback(bundlePath, expectWarning) {
     const warnings = []
     const onWarning = (warning) => {
@@ -126,36 +177,7 @@ async function smokeBundleFallback(bundlePath, expectWarning) {
         )
         assert.deepEqual(Buffer.from(decrypted.plaintext), sample, 'media crypto roundtrip failed')
 
-        const sqlite = zapo.createSqliteStore({
-            path: path.join(dir, 'smoke.sqlite'),
-            driver: 'auto'
-        })
-        const store = zapo.createStore({
-            backends: { sqlite },
-            providers: {
-                auth: 'sqlite',
-                signal: 'sqlite',
-                preKey: 'sqlite',
-                session: 'sqlite',
-                identity: 'sqlite',
-                senderKey: 'sqlite',
-                appState: 'sqlite',
-                privacyToken: 'sqlite',
-                messages: 'sqlite',
-                threads: 'sqlite',
-                contacts: 'sqlite'
-            }
-        })
-        try {
-            const client = new zapo.WaClient({
-                store,
-                sessionId: 'fallback-smoke',
-                logger: zapo.createNoopLogger()
-            })
-            assert.ok(client, 'WaClient instantiation failed')
-        } finally {
-            await store.destroy()
-        }
+        await smokeSingleFileStore(zapo, dir)
 
         const mode = expectWarning ? 'incompatible-binary-fallback' : 'no-native-fallback'
         console.log(`[smoke] bundle JS fallback OK (${process.platform}-${process.arch}, ${mode})`)

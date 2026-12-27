@@ -18,7 +18,7 @@ npm install @zapo-js/store-sqlite
 
 ### Choosing a driver
 
-`'auto'` (the default) picks `bun:sqlite` under Bun, otherwise `better-sqlite3`, falling back to `node:sqlite` when the addon is not installed. Pin `driver` explicitly only when you need a specific backend.
+`'auto'` (the default) picks `bun:sqlite` under Bun. On Node it probes `better-sqlite3` once with an in-memory database and falls back to `node:sqlite` if the addon is missing or cannot load. Errors opening your actual file still surface. Pin `driver` explicitly when you need a specific backend.
 
 | Driver           | Requires                      | Notes                                                                                                                                                  |
 | ---------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -34,6 +34,20 @@ Write throughput is effectively the same on all three (SQLite itself dominates).
 
 ## Quick start
 
+On Node.js 22.13+ or Bun 1.4+, use the built-in SQLite driver with one file for auth and sessions.
+
+```ts
+import { createSingleFileStore } from '@zapo-js/store-sqlite'
+import { WaClient } from 'zapo-js'
+
+const store = createSingleFileStore({ path: '.auth/session.sqlite' })
+const client = new WaClient({ store, sessionId: 'default' })
+```
+
+The path defaults to `.auth/session.sqlite`. Add `mailbox: true` to store messages, threads and contacts. The [standalone bundle](../../docs/zero-node-modules.md#keep-auth-and-sessions-in-one-file) exports the same helper.
+
+### Custom providers
+
 ```ts
 import { createStore, WaClient } from 'zapo-js'
 import { createSqliteStore } from '@zapo-js/store-sqlite'
@@ -45,6 +59,9 @@ const store = createStore({
     providers: {
         auth: 'sqlite',
         signal: 'sqlite',
+        preKey: 'sqlite',
+        session: 'sqlite',
+        identity: 'sqlite',
         senderKey: 'sqlite',
         appState: 'sqlite',
         // optional: archive messages/threads/contacts for later quote/addon decryption

@@ -411,12 +411,20 @@ function openDriver(
     return openBetterSqlite(path, resolveSql, pragmas)
 }
 
-async function canLoadModule(specifier: string): Promise<boolean> {
+let nodeDriverProbe: Promise<'better-sqlite3' | 'node'> | undefined
+
+async function detectNodeDriver(): Promise<'better-sqlite3' | 'node'> {
     try {
-        await import(specifier)
-        return true
+        const Database = asConstructor(await import(BETTER_SQLITE3_MODULE))
+        new Database(':memory:').close()
+        return 'better-sqlite3'
     } catch {
-        return false
+        try {
+            await import(NODE_SQLITE_MODULE)
+            return 'node'
+        } catch {
+            return 'better-sqlite3'
+        }
     }
 }
 
@@ -429,15 +437,8 @@ async function resolveDriver(
     if (isBunRuntime()) {
         return 'bun'
     }
-    // better-sqlite3 first: its row materialization is measurably faster on
-    // wide or multi-row reads. Fall back to the built-in module so a missing
-    // addon degrades in performance instead of failing to open at all - that
-    // is the whole point of the node driver. When neither loads, keep
-    // better-sqlite3 so the caller gets its familiar install hint.
-    if (await canLoadModule(BETTER_SQLITE3_MODULE)) {
-        return 'better-sqlite3'
-    }
-    return (await canLoadModule(NODE_SQLITE_MODULE)) ? 'node' : 'better-sqlite3'
+    nodeDriverProbe ??= detectNodeDriver()
+    return nodeDriverProbe
 }
 
 function requireConnection(entry: SqliteConnectionCacheEntry): WaSqliteConnection {

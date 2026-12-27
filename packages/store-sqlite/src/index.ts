@@ -25,6 +25,7 @@ export { WaThreadSqliteStore } from './thread.store'
 export { WaContactSqliteStore } from './contact.store'
 export { WaPrivacyTokenSqliteStore } from './privacy-token.store'
 export { WaMessageSecretSqliteStore } from './message-secret.store'
+export { createSingleFileStore, type WaSingleFileStoreOptions } from './createSingleFileStore'
 export {
     createSqliteStore,
     type WaSqliteStoreConfig,

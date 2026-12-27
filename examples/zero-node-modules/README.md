@@ -36,6 +36,12 @@ node --max-semi-space-size=1 --max-old-space-size=96 index.mjs
 PAIR_PHONE=6281234567890 PAIR_CODE=ZANXZAPO node --max-semi-space-size=1 --max-old-space-size=96 index.mjs
 ```
 
+## Session storage
+
+The starter calls `createSingleFileStore` with the built-in SQLite driver and stores the session and mailbox in `.auth/session.sqlite` beside `index.mjs`. Keep that directory private and on persistent storage. Reuse the same `SESSION_ID` (default `default`) across restarts. To skip message, thread and contact storage, set `mailbox: false` in `index.mjs`.
+
+See the [single-file store guide](../../docs/zero-node-modules.md#keep-auth-and-sessions-in-one-file) for recovery and backup instructions.
+
 ## Included Commands
 
 - `!ping` — latency, Node version, detected target, RSS memory, and Rust backend status
