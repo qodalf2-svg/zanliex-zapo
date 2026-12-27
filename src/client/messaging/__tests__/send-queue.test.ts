@@ -268,3 +268,89 @@ test('createSendQueue drop-oldest evicts oldest normal item for high priority', 
     assert.deepEqual(await Promise.all([p1, p3, p4]), ['active', 'second-normal', 'urgent'])
     assert.deepEqual(order, ['active', 'urgent', 'second-normal'])
 })
+
+test('drop-oldest evicts normal behind high, rejects normal only when all high', async () => {
+    const h = createFakeQueueHarness(1_000)
+    const order: string[] = []
+    let releaseActive!: () => void
+    const activeGate = new Promise<void>((resolve) => {
+        releaseActive = resolve
+    })
+
+    const queue = createSendQueue(h.client, {
+        minGlobalDelayMs: 0,
+        minPerChatDelayMs: 0,
+        maxPerMinute: 0,
+        jitterMs: 0,
+        maxQueueSize: 2,
+        overflowPolicy: 'drop-oldest',
+        now: h.now,
+        sleep: h.sleep
+    })
+
+    const active = queue.enqueue('628111@s.whatsapp.net', async () => {
+        await activeGate
+        order.push('active')
+        return 'active'
+    })
+    const high1 = queue.enqueue(
+        '628222@s.whatsapp.net',
+        async () => {
+            order.push('high-1')
+            return 'high-1'
+        },
+        { priority: 'high' }
+    )
+    const normal1 = queue.enqueue('628333@s.whatsapp.net', async () => {
+        order.push('normal-1')
+        return 'normal-1'
+    })
+    // Queue is [high-1, normal-1]; incoming normal-2 must evict normal-1, NOT reject on index 0
+    const normal2 = queue.enqueue('628444@s.whatsapp.net', async () => {
+        order.push('normal-2')
+        return 'normal-2'
+    })
+
+    await assert.rejects(
+        () => normal1,
+        (err: unknown) => err instanceof WaSendQueueError && err.code === 'SEND_QUEUE_EVICTED'
+    )
+
+    // Incoming high-2 evicts normal-2 -> queue becomes [high-1, high-2] (all high)
+    const high2 = queue.enqueue(
+        '628555@s.whatsapp.net',
+        async () => {
+            order.push('high-2')
+            return 'high-2'
+        },
+        { priority: 'high' }
+    )
+    await assert.rejects(
+        () => normal2,
+        (err: unknown) => err instanceof WaSendQueueError && err.code === 'SEND_QUEUE_EVICTED'
+    )
+
+    // Queue is now 100% high [high-1, high-2]; incoming normal must reject with SEND_QUEUE_FULL
+    await assert.rejects(
+        () => queue.send('628666@s.whatsapp.net', 'blocked-normal'),
+        (err: unknown) => err instanceof WaSendQueueError && err.code === 'SEND_QUEUE_FULL'
+    )
+
+    // Incoming high-3 evicts oldest high (high-1) -> queue becomes [high-2, high-3]
+    const high3 = queue.enqueue(
+        '628777@s.whatsapp.net',
+        async () => {
+            order.push('high-3')
+            return 'high-3'
+        },
+        { priority: 'high' }
+    )
+    await assert.rejects(
+        () => high1,
+        (err: unknown) => err instanceof WaSendQueueError && err.code === 'SEND_QUEUE_EVICTED'
+    )
+
+    releaseActive()
+    assert.deepEqual(await Promise.all([active, high2, high3]), ['active', 'high-2', 'high-3'])
+    assert.deepEqual(order, ['active', 'high-2', 'high-3'])
+})

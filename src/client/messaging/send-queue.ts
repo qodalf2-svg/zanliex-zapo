@@ -342,11 +342,19 @@ export function createSendQueue(
 
         if (queue.length >= maxQueueSize) {
             if (overflowPolicy === 'drop-oldest') {
-                const evictIdx =
-                    priority === 'high'
-                        ? queue.findIndex((entry) => entry.priority !== 'high')
-                        : 0
-                if (evictIdx === -1) {
+                const oldestNormalIdx = queue.findIndex((entry) => entry.priority !== 'high')
+                if (oldestNormalIdx !== -1) {
+                    const [evicted] = queue.splice(oldestNormalIdx, 1)
+                    if (evicted) {
+                        droppedCount += 1
+                        evicted.reject(
+                            new WaSendQueueError(
+                                'SEND_QUEUE_EVICTED',
+                                `evicted oldest queued send (maxQueueSize=${maxQueueSize})`
+                            )
+                        )
+                    }
+                } else if (priority === 'high') {
                     const evicted = queue.shift()
                     if (evicted) {
                         droppedCount += 1
@@ -357,7 +365,7 @@ export function createSendQueue(
                             )
                         )
                     }
-                } else if (priority === 'normal' && queue[evictIdx]?.priority === 'high') {
+                } else {
                     droppedCount += 1
                     return Promise.reject(
                         new WaSendQueueError(
@@ -365,17 +373,6 @@ export function createSendQueue(
                             `send queue full of high-priority items (maxQueueSize=${maxQueueSize})`
                         )
                     )
-                } else {
-                    const [evicted] = queue.splice(evictIdx, 1)
-                    if (evicted) {
-                        droppedCount += 1
-                        evicted.reject(
-                            new WaSendQueueError(
-                                'SEND_QUEUE_EVICTED',
-                                `evicted oldest queued send (maxQueueSize=${maxQueueSize})`
-                            )
-                        )
-                    }
                 }
             } else {
                 droppedCount += 1
