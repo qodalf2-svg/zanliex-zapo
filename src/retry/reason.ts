@@ -1,5 +1,28 @@
-import { RETRY_REASON, type WaRetryReasonCode } from '@retry/constants'
+import { RETRY_REASON, type WaRetryReasonCode, type WaRetryReasonName } from '@retry/constants'
 import { toError } from '@util/primitives'
+
+const RETRY_REASON_NAME_BY_CODE: ReadonlyMap<number, WaRetryReasonName> = new Map(
+    (Object.entries(RETRY_REASON) as [WaRetryReasonName, WaRetryReasonCode][]).map(
+        ([name, code]) => [code, name]
+    )
+)
+
+const CORRUPTED_SESSION_REASONS = new Set<WaRetryReasonCode>([
+    RETRY_REASON.SignalErrorNoSession,
+    RETRY_REASON.SignalErrorInvalidKey,
+    RETRY_REASON.SignalErrorInvalidKeyId,
+    RETRY_REASON.SignalErrorInvalidMessage,
+    RETRY_REASON.SignalErrorInvalidSignature,
+    RETRY_REASON.SignalErrorBadMac,
+    RETRY_REASON.SignalErrorInvalidSession,
+    RETRY_REASON.SignalErrorInvalidMsgKey
+])
+
+const IMMEDIATE_SENDER_KEY_RESET_REASONS = new Set<WaRetryReasonCode>([
+    RETRY_REASON.SignalErrorBadMac,
+    RETRY_REASON.SignalErrorInvalidSignature,
+    RETRY_REASON.SignalErrorInvalidKeyId
+])
 
 const RETRY_REASON_MATCHERS = [
     {
@@ -59,4 +82,35 @@ export function mapRetryReasonFromError(error: unknown): WaRetryReasonCode | und
         }
     }
     return undefined
+}
+
+/**
+ * Resolves the canonical {@link WaRetryReasonName} for a retry reason code, or
+ * `'unknown'` when the numeric code is unrecognized.
+ */
+export function getRetryReasonName(
+    code: number | undefined
+): WaRetryReasonName | 'unknown' | undefined {
+    if (code === undefined) {
+        return undefined
+    }
+    return RETRY_REASON_NAME_BY_CODE.get(code) ?? 'unknown'
+}
+
+/**
+ * Returns `true` when the retry reason indicates a missing or corrupted Signal
+ * session or sender-key state that can be repaired by resetting local state and
+ * requesting a fresh key/distribution resend.
+ */
+export function isCorruptedSessionReason(code: WaRetryReasonCode | undefined): boolean {
+    return code !== undefined && CORRUPTED_SESSION_REASONS.has(code)
+}
+
+/**
+ * Returns `true` when an inbound group `skmsg` failure proves the locally
+ * cached sender key is mismatched (MAC, signature, or key-id mismatch) and
+ * should be dropped immediately before requesting a resend.
+ */
+export function isImmediateSenderKeyResetReason(code: WaRetryReasonCode | undefined): boolean {
+    return code !== undefined && IMMEDIATE_SENDER_KEY_RESET_REASONS.has(code)
 }

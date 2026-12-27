@@ -238,6 +238,88 @@ export function buildButtonAddonNode(kind: WaButtonAddonKind): BinaryNode {
     }
 }
 
+function hasSameAttrs(
+    a: Readonly<Record<string, string>>,
+    b: Readonly<Record<string, string>>
+): boolean {
+    const aKeys = Object.keys(a)
+    const bKeys = Object.keys(b)
+    if (aKeys.length !== bKeys.length) return false
+    for (let i = 0; i < aKeys.length; i += 1) {
+        const key = aKeys[i]
+        if (a[key] !== b[key]) return false
+    }
+    return true
+}
+
+function isIdenticalBinaryNode(a: BinaryNode, b: BinaryNode): boolean {
+    if (a.tag !== b.tag || !hasSameAttrs(a.attrs, b.attrs)) return false
+    if (a.content === undefined && b.content === undefined) return true
+    if (Array.isArray(a.content) && Array.isArray(b.content)) {
+        if (a.content.length !== b.content.length) return false
+        for (let i = 0; i < a.content.length; i += 1) {
+            if (!isIdenticalBinaryNode(a.content[i], b.content[i])) return false
+        }
+        return true
+    }
+    return false
+}
+
+export function mergeNativeFlowCustomNodes(
+    scope: 'interactive' | 'carousel',
+    callerNodes?: readonly BinaryNode[]
+): readonly BinaryNode[] {
+    const bizNode = buildButtonAddonNode('interactive')
+    if (!callerNodes || callerNodes.length === 0) {
+        return [bizNode]
+    }
+    const interactive = (bizNode.content as readonly BinaryNode[])[0]
+    const otherNodes: BinaryNode[] = []
+    const extraBizChildren: BinaryNode[] = []
+    let mergedBizAttrs: Record<string, string> = {}
+    let hasCallerBiz = false
+
+    for (let i = 0; i < callerNodes.length; i += 1) {
+        const node = callerNodes[i]
+        if (node.tag !== WA_NODE_TAGS.BIZ) {
+            otherNodes.push(node)
+            continue
+        }
+        hasCallerBiz = true
+        mergedBizAttrs = { ...mergedBizAttrs, ...node.attrs }
+        if (node.content === undefined) {
+            continue
+        }
+        if (!Array.isArray(node.content)) {
+            throw new Error(
+                `options.customNodes biz node cannot override ${scope} native_flow biz node`
+            )
+        }
+        for (let j = 0; j < node.content.length; j += 1) {
+            const child = node.content[j]
+            if (child.tag === WA_NODE_TAGS.INTERACTIVE) {
+                if (!isIdenticalBinaryNode(child, interactive)) {
+                    throw new Error(
+                        `options.customNodes cannot override ${scope} biz interactive native_flow node`
+                    )
+                }
+                continue
+            }
+            extraBizChildren.push(child)
+        }
+    }
+
+    if (!hasCallerBiz) {
+        return [bizNode, ...otherNodes]
+    }
+    const mergedBiz: BinaryNode = {
+        tag: WA_NODE_TAGS.BIZ,
+        attrs: mergedBizAttrs,
+        content: [interactive, ...extraBizChildren]
+    }
+    return [mergedBiz, ...otherNodes]
+}
+
 export function buildDirectMessageFanoutNode(input: GroupMessageFanoutInput): BinaryNode {
     if (input.participants.length === 0) {
         throw new Error('direct message fanout requires at least one participant')

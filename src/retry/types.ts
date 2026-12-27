@@ -1,4 +1,5 @@
 import type { WA_MESSAGE_TYPES } from '@protocol/message'
+import type { WaRetryReasonCode, WaRetryReasonName } from '@retry/constants'
 import type { BinaryNode } from '@transport/types'
 
 export type WaRetryReceiptType =
@@ -45,6 +46,101 @@ export interface WaRetryDecryptFailureContext {
     readonly participant?: string
     readonly recipient?: string
     readonly t?: string
+    readonly encType?: string
+}
+
+export interface WaRetryDecryptSuccessContext {
+    readonly stanzaId: string
+    readonly from: string
+    readonly participant?: string
+    readonly encType?: string
+}
+
+export type WaDecryptRecoveryScope = 'direct' | 'group' | 'broadcast' | 'status'
+
+export type WaDecryptRecoveryAction =
+    | 'retry_receipt'
+    | 'retry_receipt_with_keys'
+    | 'session_reset_and_retry'
+    | 'sender_key_reset_and_retry'
+    | 'placeholder_resend'
+    | 'cooldown_suppressed'
+    | 'queue_saturated'
+    | 'give_up'
+
+export type WaDecryptRecoveryGiveUpCause =
+    | 'max_retries'
+    | 'queue_saturated'
+    | 'missing_registration'
+
+export type WaDecryptRecoveryVia = 'retry_resend' | 'placeholder_resend'
+
+export interface WaDecryptRecoveryOptions {
+    /**
+     * Per-peer cooldown duration (ms) activated once decrypt failures from the
+     * same peer exceed `peerBurstThreshold` inside `peerBurstWindowMs`. Set to
+     * `0` to disable per-peer cooldown suppression. Defaults to `15_000`.
+     */
+    readonly peerCooldownMs?: number
+    /**
+     * Number of decrypt failures from the same peer within `peerBurstWindowMs`
+     * allowed before cooldown suppression activates. Defaults to `5`.
+     */
+    readonly peerBurstThreshold?: number
+    /**
+     * Sliding window (ms) used to count per-peer decrypt failure bursts.
+     * Defaults to `10_000`.
+     */
+    readonly peerBurstWindowMs?: number
+    /**
+     * Automatically reset corrupted local Signal sessions for 1:1 chats
+     * (including known PN/LID alias scopes) on keyed retries, or drop stale
+     * local sender keys for group `skmsg` failures without touching 1:1
+     * sessions. Defaults to `true`.
+     */
+    readonly autoResetCorruptedState?: boolean
+}
+
+export interface WaDecryptFailureEvent {
+    readonly stanzaId: string
+    readonly chatJid: string
+    readonly senderJid: string
+    readonly scope: WaDecryptRecoveryScope
+    readonly encType?: string
+    readonly retryCount: number
+    readonly reasonCode?: WaRetryReasonCode
+    readonly reasonName?: WaRetryReasonName | 'unknown'
+    readonly errorMessage: string
+    readonly action: WaDecryptRecoveryAction
+    readonly offline: boolean
+    readonly sessionReset: boolean
+    readonly cooldownRemainingMs?: number
+}
+
+export interface WaDecryptRecoveredEvent {
+    readonly stanzaId: string
+    readonly chatJid: string
+    readonly senderJid: string
+    readonly scope: WaDecryptRecoveryScope
+    readonly via: WaDecryptRecoveryVia
+    readonly attempts: number
+    readonly elapsedMs: number
+    readonly lastReasonCode?: WaRetryReasonCode
+    readonly lastReasonName?: WaRetryReasonName | 'unknown'
+}
+
+export interface WaDecryptGiveUpEvent {
+    readonly stanzaId: string
+    readonly chatJid: string
+    readonly senderJid: string
+    readonly scope: WaDecryptRecoveryScope
+    readonly encType?: string
+    readonly retryCount: number
+    readonly reasonCode?: WaRetryReasonCode
+    readonly reasonName?: WaRetryReasonName | 'unknown'
+    readonly errorMessage: string
+    readonly cause: WaDecryptRecoveryGiveUpCause
+    readonly offline: boolean
 }
 
 export interface WaRetryPlaintextReplayPayload {

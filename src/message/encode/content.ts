@@ -252,6 +252,7 @@ export function unwrapMessageOnce(msg: Proto.IMessage): Proto.IMessage | null {
         msg.deviceSentMessage?.message ??
         msg.viewOnceMessage?.message ??
         msg.viewOnceMessageV2?.message ??
+        msg.viewOnceMessageV2Extension?.message ??
         msg.documentWithCaptionMessage?.message ??
         msg.groupStatusMessage?.message ??
         msg.groupStatusMessageV2?.message ??

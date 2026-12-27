@@ -1,4 +1,15 @@
+import type { WaAuthCredentials } from '@auth/types'
 import { parseParticipants as parseGroupEventParticipants } from '@client/events/group'
+import {
+    findGroupParticipant,
+    getGroupAdmins,
+    getGroupAdminStatus,
+    type WaFindParticipantOptions,
+    type WaGroupAdminStatus,
+    type WaLidPnPair,
+    type WaLidPnResolver,
+    type WaUserJidTarget
+} from '@client/messaging/lid-pn'
 import type { WaSendMessageOptions } from '@client/types'
 import type { WaMessagePublishResult, WaSendMessageContent } from '@message/types'
 import type { WaMexOperationResponses } from '@mex'
@@ -253,6 +264,9 @@ interface WaGroupCoordinatorOptions {
         content: WaSendMessageContent,
         options?: WaSendMessageOptions
     ) => Promise<WaMessagePublishResult>
+    readonly getCurrentCredentials?: () => WaAuthCredentials | null
+    readonly lidPnResolver?: WaLidPnResolver
+    readonly onGroupMetadata?: (metadata: WaGroupMetadata) => void
 }
 
 /**
@@ -490,6 +504,47 @@ export interface WaGroupCoordinator {
         groupJid: string,
         options?: { readonly reason?: string | null; readonly debugInfo?: string }
     ) => Promise<WaGroupSuspensionAppealResult>
+    /**
+     * Finds a participant in `groupJidOrMetadata` across LID, PN, device JID,
+     * raw phone number, or an incoming message event/key. Pass an already
+     * fetched {@link WaGroupMetadata} to avoid an extra metadata query.
+     */
+    readonly findParticipant: (
+        groupJidOrMetadata: string | WaGroupMetadata,
+        target: WaUserJidTarget,
+        options?: WaFindParticipantOptions
+    ) => Promise<WaGroupParticipant | null>
+    /** Returns every admin and superadmin participant in the group. */
+    readonly getAdmins: (
+        groupJidOrMetadata: string | WaGroupMetadata
+    ) => Promise<readonly WaGroupParticipant[]>
+    /** Returns `true` when `target` is an admin or superadmin in the group. */
+    readonly isAdmin: (
+        groupJidOrMetadata: string | WaGroupMetadata,
+        target: WaUserJidTarget,
+        options?: WaFindParticipantOptions
+    ) => Promise<boolean>
+    /** Returns `true` when `target` is a superadmin (creator) in the group. */
+    readonly isSuperAdmin: (
+        groupJidOrMetadata: string | WaGroupMetadata,
+        target: WaUserJidTarget,
+        options?: WaFindParticipantOptions
+    ) => Promise<boolean>
+    /**
+     * Returns `true` when the currently authenticated account (`meJid` /
+     * `meLid`) is an admin or superadmin in the group.
+     */
+    readonly isBotAdmin: (groupJidOrMetadata: string | WaGroupMetadata) => Promise<boolean>
+    /**
+     * Evaluates sender admin status, bot admin status, matched participant
+     * records, and the admin list in a single metadata fetch (or zero fetches
+     * when a {@link WaGroupMetadata} object is passed).
+     */
+    readonly getAdminStatus: (
+        groupJidOrMetadata: string | WaGroupMetadata,
+        target?: WaUserJidTarget,
+        options?: WaFindParticipantOptions
+    ) => Promise<WaGroupAdminStatus>
 }
 
 type WaGroupParticipantChangeAction = 'add' | 'remove' | 'promote' | 'demote'
@@ -855,7 +910,110 @@ function parseSubGroupSuggestionsMexResponse(
 
 /** Builds a {@link WaGroupCoordinator} backed by the given IQ query function and optional MEX socket. */
 export function createGroupCoordinator(options: WaGroupCoordinatorOptions): WaGroupCoordinator {
-    const { queryWithContext, mexSocket } = options
+    const { queryWithContext, mexSocket, getCurrentCredentials, lidPnResolver, onGroupMetadata } =
+        options
+
+    const queryGroupMetadataImpl = async (groupJid: string): Promise<WaGroupMetadata> => {
+        const node = buildIqNode(WA_IQ_TYPES.GET, groupJid, WA_XMLNS.GROUPS, [
+            {
+                tag: WA_NODE_TAGS.QUERY,
+                attrs: {}
+            }
+        ])
+        const result = await queryWithContext('group.metadata', node)
+        assertIqResult(result, 'group.metadata')
+        const metadata = parseGroupMetadata(result)
+        onGroupMetadata?.(metadata)
+        return metadata
+    }
+
+    const loadMetadata = async (
+        groupJidOrMetadata: string | WaGroupMetadata
+    ): Promise<WaGroupMetadata> => {
+        if (typeof groupJidOrMetadata !== 'string') {
+            onGroupMetadata?.(groupJidOrMetadata)
+            return groupJidOrMetadata
+        }
+        return queryGroupMetadataImpl(groupJidOrMetadata)
+    }
+
+    const resolveTargetPairIfNeeded = async (
+        metadata: WaGroupMetadata,
+        target: WaUserJidTarget,
+        findOptions?: WaFindParticipantOptions
+    ): Promise<WaLidPnPair | null> => {
+        if (!lidPnResolver || findOptions?.knownPair) {
+            return findOptions?.knownPair ?? null
+        }
+        const resolved = await lidPnResolver.resolveJid(target, { groupMetadata: metadata })
+        if (!resolved.lidJid && !resolved.pnJid) {
+            return null
+        }
+        return resolved
+    }
+
+    const resolveBotPairIfNeeded = async (
+        metadata: WaGroupMetadata
+    ): Promise<WaLidPnPair | null> => {
+        const creds = getCurrentCredentials?.()
+        if (!creds || !lidPnResolver) return null
+        if (creds.meJid && creds.meLid) return null
+        const seed = creds.meJid ?? creds.meLid
+        if (!seed) return null
+        const resolved = await lidPnResolver.resolveJid(seed, { groupMetadata: metadata })
+        return resolved.lidJid || resolved.pnJid ? resolved : null
+    }
+
+    const findParticipantImpl = async (
+        groupJidOrMetadata: string | WaGroupMetadata,
+        target: WaUserJidTarget,
+        findOptions?: WaFindParticipantOptions
+    ): Promise<WaGroupParticipant | null> => {
+        const metadata = await loadMetadata(groupJidOrMetadata)
+        const selfIdentity = findOptions?.selfIdentity ?? getCurrentCredentials?.() ?? null
+        const direct = findGroupParticipant(metadata, target, { ...findOptions, selfIdentity })
+        if (direct) return direct
+        const knownPair = await resolveTargetPairIfNeeded(metadata, target, findOptions)
+        if (!knownPair) return null
+        return findGroupParticipant(metadata, target, {
+            ...findOptions,
+            selfIdentity,
+            knownPair
+        })
+    }
+
+    const getAdminStatusImpl = async (
+        groupJidOrMetadata: string | WaGroupMetadata,
+        target?: WaUserJidTarget,
+        findOptions?: WaFindParticipantOptions
+    ): Promise<WaGroupAdminStatus> => {
+        const metadata = await loadMetadata(groupJidOrMetadata)
+        const identity = getCurrentCredentials?.() ?? null
+        const initial = getGroupAdminStatus(metadata, identity, target, findOptions)
+
+        const needTargetFallback = target !== undefined && initial.participant === null
+        const needBotFallback = initial.botParticipant === null && identity !== null
+        if (!needTargetFallback && !needBotFallback) {
+            return initial
+        }
+
+        const [knownPair, botPair] = await Promise.all([
+            needTargetFallback
+                ? resolveTargetPairIfNeeded(metadata, target, findOptions)
+                : Promise.resolve(findOptions?.knownPair ?? null),
+            needBotFallback ? resolveBotPairIfNeeded(metadata) : Promise.resolve(null)
+        ])
+
+        if (!knownPair && !botPair) {
+            return initial
+        }
+
+        return getGroupAdminStatus(metadata, identity, target, {
+            ...findOptions,
+            knownPair: knownPair ?? findOptions?.knownPair,
+            botPair
+        })
+    }
 
     const changeParticipants = async (
         action: WaGroupParticipantChangeAction,
@@ -891,17 +1049,7 @@ export function createGroupCoordinator(options: WaGroupCoordinatorOptions): WaGr
     }
 
     return {
-        queryGroupMetadata: async (groupJid) => {
-            const node = buildIqNode(WA_IQ_TYPES.GET, groupJid, WA_XMLNS.GROUPS, [
-                {
-                    tag: WA_NODE_TAGS.QUERY,
-                    attrs: {}
-                }
-            ])
-            const result = await queryWithContext('group.metadata', node)
-            assertIqResult(result, 'group.metadata')
-            return parseGroupMetadata(result)
-        },
+        queryGroupMetadata: queryGroupMetadataImpl,
 
         queryAllGroups: async () => {
             const result = await queryWithContext('group.list', buildListParticipatingGroupsIq())
@@ -909,7 +1057,9 @@ export function createGroupCoordinator(options: WaGroupCoordinatorOptions): WaGr
             const groupNodes = getNodeChildrenByTagFromChildren(result, WA_NODE_TAGS.GROUP)
             const metadata = new Array<WaGroupMetadata>(groupNodes.length)
             for (let index = 0; index < groupNodes.length; index += 1) {
-                metadata[index] = parseGroupMetadata(groupNodes[index])
+                const parsed = parseGroupMetadata(groupNodes[index])
+                metadata[index] = parsed
+                onGroupMetadata?.(parsed)
             }
             return metadata
         },
@@ -932,7 +1082,9 @@ export function createGroupCoordinator(options: WaGroupCoordinatorOptions): WaGr
             })
             const result = await queryWithContext('group.create', node)
             assertIqResult(result, 'group.create')
-            return parseGroupMetadata(result)
+            const metadata = parseGroupMetadata(result)
+            onGroupMetadata?.(metadata)
+            return metadata
         },
 
         setOwnMemberTag: async (groupJid, tag, sendOptions) => {
@@ -1140,7 +1292,9 @@ export function createGroupCoordinator(options: WaGroupCoordinatorOptions): WaGr
             ])
             const result = await queryWithContext('group.joinViaInvite', node)
             assertIqResult(result, 'group.joinViaInvite')
-            return parseGroupMetadata(result)
+            const metadata = parseGroupMetadata(result)
+            onGroupMetadata?.(metadata)
+            return metadata
         },
 
         createCommunity: async (subject, opts) => {
@@ -1331,6 +1485,23 @@ export function createGroupCoordinator(options: WaGroupCoordinatorOptions): WaGr
                 }
             })
             return parseGroupSuspensionAppealMexResponse(data)
-        }
+        },
+
+        findParticipant: findParticipantImpl,
+
+        getAdmins: async (groupJidOrMetadata) =>
+            getGroupAdmins(await loadMetadata(groupJidOrMetadata)),
+
+        isAdmin: async (groupJidOrMetadata, target, findOptions) =>
+            (await findParticipantImpl(groupJidOrMetadata, target, findOptions))?.isAdmin === true,
+
+        isSuperAdmin: async (groupJidOrMetadata, target, findOptions) =>
+            (await findParticipantImpl(groupJidOrMetadata, target, findOptions))?.isSuperAdmin ===
+            true,
+
+        isBotAdmin: async (groupJidOrMetadata) =>
+            (await getAdminStatusImpl(groupJidOrMetadata)).isBotAdmin,
+
+        getAdminStatus: getAdminStatusImpl
     }
 }

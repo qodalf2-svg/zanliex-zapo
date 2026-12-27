@@ -4,11 +4,8 @@ High-performance WhatsApp Web TypeScript library — custom fork of [`zapo-js`](
 
 ## Upstream Base
 
-- **Upstream repository:** `vinikjkkj/zapo`
-- **Base release:** `zapo-js@1.14.0`
-- **Base commit SHA:** `cdd1464f09f5ccd9944e501be2902a059efc8c76`
-
-We keep the git history intact from upstream so security and WhatsApp Web protocol updates can be merged or cherry-picked cleanly.
+- **Upstream repository:** [`vinikjkkj/zapo`](https://github.com/vinikjkkj/zapo)
+- **Base release:** `zapo-js@1.14.0` (`cdd1464f09f5ccd9944e501be2902a059efc8c76`)
 
 ## Install
 
@@ -18,7 +15,7 @@ npm install zanliex-zapo
 
 Requires Node.js `>=20.9.0`. Zero mandatory runtime dependencies.
 
-Optional add-on packages from the `@zapo-js/*` ecosystem (store backends, media processor, native crypto accelerator):
+Optional add-on packages from the `@zapo-js/*` ecosystem:
 
 ```bash
 # Persistent store - choose one
@@ -82,26 +79,19 @@ client.on('message', async (event) => {
 await client.connect()
 ```
 
-## Group Member Tag
+## Features
 
-Set your own member tag in a group with `client.group.setOwnMemberTag`. The tag is trimmed and internal whitespace is collapsed; an empty tag throws.
+- **Status package builder** — group status, audience markers, and status mentions (`client.status.sendGroupStatus`, `client.status.send`).
+- **Group member tag** — set your own member tag in groups (`client.group.setOwnMemberTag`).
+- **Carousel builder** — typed carousel cards with media headers and action buttons (`client.message.sendCarousel`) — see [`docs/carousel.md`](docs/carousel.md).
+- **Interactive / Native Flow messages** — quick replies, URL/copy buttons, and single-select menus (`client.message.sendInteractive`) — see [`docs/interactive.md`](docs/interactive.md).
+- **Album, `MessageBuilder`, list & reply helpers** — `client.message.sendAlbum`, `sendList`, `sendBuilt`, `extractInteractiveResponse` — see [`docs/album-and-helpers.md`](docs/album-and-helpers.md).
+- **View-once reader** — unwrap, decrypt, and re-send view-once media (`client.message.readViewOnce`, `forwardViewOnce`) — see [`docs/view-once.md`](docs/view-once.md).
+- **Message serializer** — normalize incoming events with command/args parsing, quoted context, and bound helpers (`parseMessage`, `client.message.serialize`) — see [`docs/message-serializer.md`](docs/message-serializer.md).
+- **LID / PN resolver & group admin helpers** — `client.resolveJid`, `resolvePn`, `resolveLid`, `client.group.isAdmin`, `isBotAdmin`, `getAdminStatus` — see [`docs/lid-pn-and-admin.md`](docs/lid-pn-and-admin.md).
+- **Decrypt recovery** — `decrypt_failure`, `decrypt_recovered`, `decrypt_giveup`, scope-aware reset, and per-peer cooldown — see [`docs/decrypt-recovery.md`](docs/decrypt-recovery.md).
 
-```ts
-await client.group.setOwnMemberTag(groupJid, 'Mau Stickman')
-```
-
-## Fork Roadmap
-
-1. **Status package builder** — first feature milestone.
-2. **Group member tag builder** — second feature milestone.
-3. **Decrypt recovery improvements** — deferred to a later phase after core features stabilize.
-4. **AI Rich (`airich`)** — intentionally excluded unless explicitly decided later.
-
-## Development Workflow
-
-- All feature work enters `main` via feature branches and Pull Requests (no direct pushes to `main`).
-- Agree on public API contracts (method names, options, return types) before implementing builders.
-- Run checks before opening a PR:
+## Development
 
 ```bash
 npm run format:check
@@ -111,10 +101,10 @@ npm test
 npm run build
 ```
 
-## Credits & Maintainers
+## Maintainers & Credits
 
-- **Zanliex maintainers:** [`qodalf2-svg`](https://github.com/qodalf2-svg), [`google-ai-studio-1`](https://github.com/google-ai-studio-1)
-- **Upstream library:** [`vinikjkkj/zapo`](https://github.com/vinikjkkj/zapo) (`zapo-js`) — core protocol, Signal, Noise, and store architecture.
+- **Maintainers:** [`qodalf2-svg`](https://github.com/qodalf2-svg), [`google-ai-studio-1`](https://github.com/google-ai-studio-1)
+- **Upstream:** [`vinikjkkj/zapo`](https://github.com/vinikjkkj/zapo) (`zapo-js`) — core WhatsApp Web protocol, Signal, Noise, and store architecture.
 
 ## License
 

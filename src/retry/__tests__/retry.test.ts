@@ -6,7 +6,12 @@ import type { WaMessageClient } from '@message/WaMessageClient'
 import { decodeRetryReplayPayload, encodeRetryReplayPayload } from '@retry/codec'
 import { RETRY_REASON } from '@retry/constants'
 import { parseRetryReceiptRequest, pickRetryStateMax } from '@retry/parse'
-import { mapRetryReasonFromError } from '@retry/reason'
+import {
+    getRetryReasonName,
+    isCorruptedSessionReason,
+    isImmediateSenderKeyResetReason,
+    mapRetryReasonFromError
+} from '@retry/reason'
 import { WaRetryReplayService } from '@retry/replay'
 import type { WaRetryOutboundMessageRecord, WaRetryReplayPayload } from '@retry/types'
 import type { SignalSessionResolver } from '@signal/session/resolver'
@@ -198,6 +203,21 @@ test('retry state ranking and reason mapping favor higher-priority states', () =
         RETRY_REASON.SignalErrorBadMac
     )
     assert.equal(mapRetryReasonFromError(new Error('totally unknown error')), undefined)
+
+    assert.equal(getRetryReasonName(RETRY_REASON.SignalErrorBadMac), 'SignalErrorBadMac')
+    assert.equal(getRetryReasonName(RETRY_REASON.SignalErrorNoSession), 'SignalErrorNoSession')
+    assert.equal(getRetryReasonName(999), 'unknown')
+    assert.equal(getRetryReasonName(undefined), undefined)
+
+    assert.equal(isCorruptedSessionReason(RETRY_REASON.SignalErrorBadMac), true)
+    assert.equal(isCorruptedSessionReason(RETRY_REASON.SignalErrorNoSession), true)
+    assert.equal(isCorruptedSessionReason(RETRY_REASON.SignalErrorFutureMessage), false)
+    assert.equal(isCorruptedSessionReason(undefined), false)
+
+    assert.equal(isImmediateSenderKeyResetReason(RETRY_REASON.SignalErrorBadMac), true)
+    assert.equal(isImmediateSenderKeyResetReason(RETRY_REASON.SignalErrorInvalidSignature), true)
+    assert.equal(isImmediateSenderKeyResetReason(RETRY_REASON.SignalErrorInvalidKeyId), true)
+    assert.equal(isImmediateSenderKeyResetReason(RETRY_REASON.SignalErrorNoSession), false)
 })
 
 test('retry receipt parser validates and decodes built retry nodes', () => {

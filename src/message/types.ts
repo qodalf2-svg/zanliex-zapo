@@ -45,7 +45,7 @@ export interface WaMessageBuildResult {
     readonly upload?: WaMessageUploadInfo
 }
 
-type MediaInput = Uint8Array | ArrayBuffer | Readable | string
+export type WaMediaInput = Uint8Array | ArrayBuffer | Readable | string
 
 type MediaFieldsFilledByBuilder =
     | 'url'
@@ -60,7 +60,7 @@ type MediaFieldsFilledByBuilder =
     | 'metadataUrl'
     | 'contextInfo'
 
-type UserMediaFields<T> = {
+export type WaUserMediaFields<T> = {
     readonly [K in keyof Omit<T, MediaFieldsFilledByBuilder>]?: T[K]
 }
 
@@ -74,7 +74,7 @@ interface WaSendMessageContextInfo {
 }
 
 interface WaSendMediaBase extends WaSendMessageContextInfo {
-    readonly media: MediaInput
+    readonly media: WaMediaInput
     /**
      * Mime type of the media. Optional when a {@link WaMediaProcessor} with
      * `detectMimetype` is configured (e.g. `@zapo-js/media-utils` with
@@ -278,29 +278,32 @@ export interface WaSendEventResponseMessage extends WaSendMessageContextInfo {
     readonly timestampMs?: number
 }
 
-interface WaSendImageMessage extends WaSendMediaBase, UserMediaFields<Proto.Message.IImageMessage> {
+interface WaSendImageMessage
+    extends WaSendMediaBase, WaUserMediaFields<Proto.Message.IImageMessage> {
     readonly type: 'image'
 }
 
-interface WaSendVideoMessage extends WaSendMediaBase, UserMediaFields<Proto.Message.IVideoMessage> {
+interface WaSendVideoMessage
+    extends WaSendMediaBase, WaUserMediaFields<Proto.Message.IVideoMessage> {
     readonly type: 'video'
 }
 
-interface WaSendPtvMessage extends WaSendMediaBase, UserMediaFields<Proto.Message.IVideoMessage> {
+interface WaSendPtvMessage extends WaSendMediaBase, WaUserMediaFields<Proto.Message.IVideoMessage> {
     readonly type: 'ptv'
 }
 
-interface WaSendAudioMessage extends WaSendMediaBase, UserMediaFields<Proto.Message.IAudioMessage> {
+interface WaSendAudioMessage
+    extends WaSendMediaBase, WaUserMediaFields<Proto.Message.IAudioMessage> {
     readonly type: 'audio'
 }
 
 interface WaSendDocumentMessage
-    extends WaSendMediaBase, UserMediaFields<Proto.Message.IDocumentMessage> {
+    extends WaSendMediaBase, WaUserMediaFields<Proto.Message.IDocumentMessage> {
     readonly type: 'document'
 }
 
 interface WaSendStickerMessage
-    extends WaSendMediaBase, UserMediaFields<Proto.Message.IStickerMessage> {
+    extends WaSendMediaBase, WaUserMediaFields<Proto.Message.IStickerMessage> {
     readonly type: 'sticker'
 }
 
@@ -331,7 +334,7 @@ type StickerPackBuilderFilled =
 export interface WaSendStickerPackMessage
     extends
         WaSendMessageContextInfo,
-        UserMediaFields<
+        WaUserMediaFields<
             Omit<
                 Proto.Message.IStickerPackMessage,
                 StickerPackBuilderFilled | 'stickerPackId' | 'name' | 'publisher'

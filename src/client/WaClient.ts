@@ -17,6 +17,11 @@ import type { WaPrivacyCoordinator } from '@client/coordinators/WaPrivacyCoordin
 import type { WaProfileCoordinator } from '@client/coordinators/WaProfileCoordinator'
 import type { WaStatusCoordinator } from '@client/coordinators/WaStatusCoordinator'
 import { createIgnoreKeyFilter, validateIgnoreKey } from '@client/messaging/ignore-key'
+import type {
+    WaResolvedLidPn,
+    WaResolveLidPnOptions,
+    WaUserJidTarget
+} from '@client/messaging/lid-pn'
 import {
     createEphemeralObserver,
     persistIncomingEphemeralSetting
@@ -288,6 +293,7 @@ class WaClientImpl extends EventEmitter {
             return
         }
         try {
+            this.deps.lidPnResolver?.observeMessageEvent(event)
             this.emit('message', event)
             this.observeEphemeralSetting(event)
             void persistIncomingMailboxEntities({
@@ -641,6 +647,51 @@ class WaClientImpl extends EventEmitter {
         return this.deps.incomingNode.registerIncomingStanzaFilter(filter)
     }
 
+    /**
+     * Resolves both addressing forms (`lidJid`, `pnJid`, and bare `phoneNumber`)
+     * for any user JID, phone number, or incoming message event/key. Checks self
+     * identity, in-memory cache, contact store, device-list store, optional
+     * group metadata, and server `usync` (for PN -> LID).
+     */
+    public resolveJid(
+        target: WaUserJidTarget,
+        options?: WaResolveLidPnOptions
+    ): Promise<WaResolvedLidPn> {
+        return this.deps.lidPnResolver.resolveJid(target, options)
+    }
+
+    /** Batch-resolves LID <-> PN pairs for multiple targets (sharing any group fetch). */
+    public resolveJids(
+        targets: readonly WaUserJidTarget[],
+        options?: WaResolveLidPnOptions
+    ): Promise<readonly WaResolvedLidPn[]> {
+        return this.deps.lidPnResolver.resolveJids(targets, options)
+    }
+
+    /** Resolves `target` to its canonical `<digits>@s.whatsapp.net` JID, or `null`. */
+    public resolvePn(
+        target: WaUserJidTarget,
+        options?: WaResolveLidPnOptions
+    ): Promise<string | null> {
+        return this.deps.lidPnResolver.resolvePn(target, options)
+    }
+
+    /** Resolves `target` to its raw phone digits (e.g. `'6281234567890'`), or `null`. */
+    public resolvePhoneNumber(
+        target: WaUserJidTarget,
+        options?: WaResolveLidPnOptions
+    ): Promise<string | null> {
+        return this.deps.lidPnResolver.resolvePhoneNumber(target, options)
+    }
+
+    /** Resolves `target` to its canonical `<id>@lid` JID, or `null`. */
+    public resolveLid(
+        target: WaUserJidTarget,
+        options?: WaResolveLidPnOptions
+    ): Promise<string | null> {
+        return this.deps.lidPnResolver.resolveLid(target, options)
+    }
+
     /** Auth client: pairing, credentials, registration state. */
     public get auth(): WaAuthClient {
         return this.deps.authClient
@@ -772,6 +823,7 @@ class WaClientImpl extends EventEmitter {
 
         if (shouldClear('auth')) await this.deps.authClient.clearStoredCredentials()
         if (shouldClear('appState')) await this.stores.appState.clear()
+        this.deps.lidPnResolver?.clear()
         if (shouldClear('contacts')) await this.stores.contacts.clear()
         if (shouldClear('messages')) await this.stores.messages.clear()
         if (shouldClear('messageSecret')) await this.stores.messageSecret.clear()

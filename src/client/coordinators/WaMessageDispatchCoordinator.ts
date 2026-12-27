@@ -105,7 +105,8 @@ import {
     buildGroupSenderKeyMessageNode,
     buildMetaNode,
     buildScheduledMessageMetaNode,
-    mergeMetaNodeAttrs
+    mergeMetaNodeAttrs,
+    mergeNativeFlowCustomNodes
 } from '@transport/node/builders/message'
 import type { BinaryNode } from '@transport/types'
 import { bytesToHex, TEXT_ENCODER } from '@util/bytes'
@@ -725,7 +726,6 @@ export class WaMessageDispatchCoordinator {
             ? resolveOutboundMessageAttrs(messageWithSecret)
             : outboundAttrs
         const buttonAddonKind = contentAttrs.buttonAddonKind
-        const buttonAddonNode = buttonAddonKind ? buildButtonAddonNode(buttonAddonKind) : undefined
         const { type, mediatype } = resolveOutboundStanzaShape(contentAttrs, isGroup)
         const edit = contentAttrs.edit ?? undefined
         const metaAttrs = contentAttrs.metaAttrs
@@ -733,11 +733,14 @@ export class WaMessageDispatchCoordinator {
         const customNodes: BinaryNode[] = []
         if (metaNode) customNodes.push(metaNode)
         if (scheduleMetaNode) customNodes.push(scheduleMetaNode)
-        if (buttonAddonNode) customNodes.push(buttonAddonNode)
-        if (options.customNodes) {
-            for (const node of options.customNodes) {
-                customNodes.push(node)
-            }
+        let callerNodes = options.customNodes
+        if (buttonAddonKind === 'interactive' && callerNodes?.length) {
+            callerNodes = mergeNativeFlowCustomNodes('interactive', callerNodes)
+        } else if (buttonAddonKind) {
+            customNodes.push(buildButtonAddonNode(buttonAddonKind))
+        }
+        if (callerNodes) {
+            for (const node of callerNodes) customNodes.push(node)
         }
 
         const decryptFail = outboundAttrs.decryptFail
@@ -788,6 +791,14 @@ export class WaMessageDispatchCoordinator {
             this.requireCurrentMeJid('sendMessage')
         )
         return { ...content, target: { ...key, participant: toUserJid(sender) } }
+    }
+
+    public async resolveAssociationChatJid(to: string): Promise<string> {
+        const recipientJid = normalizeRecipientJid(to)
+        if (isGroupJid(recipientJid)) {
+            return recipientJid
+        }
+        return this.resolveDirectRecipientLid(toUserJid(recipientJid))
     }
 
     /**

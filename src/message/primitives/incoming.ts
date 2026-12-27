@@ -29,7 +29,7 @@ import {
     toUserJid
 } from '@protocol/jid'
 import { normalizeUsername } from '@protocol/username'
-import type { WaRetryDecryptFailureContext } from '@retry/types'
+import type { WaRetryDecryptFailureContext, WaRetryDecryptSuccessContext } from '@retry/types'
 import type { SenderKeyManager } from '@signal/group/SenderKeyManager'
 import { toPqSessionAddress } from '@signal/session/pq-scope'
 import type { SignalProtocol } from '@signal/session/SignalProtocol'
@@ -55,6 +55,7 @@ interface WaIncomingMessageAckHandlerOptions {
         context: WaRetryDecryptFailureContext,
         error: unknown
     ) => Promise<boolean>
+    readonly onDecryptSuccess?: (context: WaRetryDecryptSuccessContext) => void
     /**
      * Asks the primary device for the plaintext of an `<unavailable/>` message.
      * Returns `true` when the request was queued.
@@ -381,7 +382,8 @@ async function sendRetryReceiptForDecryptFailure(
         from,
         participant: node.attrs.participant,
         recipient: node.attrs.recipient,
-        t: node.attrs.t
+        t: node.attrs.t,
+        encType
     }
 
     if (options.onDecryptFailure) {
@@ -813,6 +815,13 @@ export async function handleIncomingMessageAck(
                 decryptFailure.encType
             )
             shouldSendStandardReceipt = false
+        } else if (hasSuccessfulDecrypt && node.attrs.id && from) {
+            options.onDecryptSuccess?.({
+                stanzaId: node.attrs.id,
+                from,
+                participant: node.attrs.participant,
+                encType: firstEncType
+            })
         }
     }
 

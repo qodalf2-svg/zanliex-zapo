@@ -34,6 +34,12 @@ import type { Proto } from '@proto'
 import type { WaBotMsgEditType } from '@protocol/bot'
 import type { WaBusinessHoursDay, WaBusinessHoursMode } from '@protocol/business'
 import type { WaConnectionCode, WaConnectionOpenReason, WaDisconnectReason } from '@protocol/stream'
+import type {
+    WaDecryptFailureEvent,
+    WaDecryptGiveUpEvent,
+    WaDecryptRecoveredEvent,
+    WaDecryptRecoveryOptions
+} from '@retry/types'
 import type { WaStore } from '@store/types'
 import type { ChatstateMedia, ChatstateState } from '@transport/node/builders/chatstate'
 import type { WaNoiseRootCa } from '@transport/noise/WaNoiseCert'
@@ -237,6 +243,11 @@ export interface WaClientOptions extends WaAuthClientOptions, WaAuthSocketOption
      * default auto-fetch globally.
      */
     readonly linkPreview?: WaLinkPreviewOptions
+    /**
+     * Inbound decrypt-recovery tuning – per-peer burst cooldown protection and
+     * automatic reset of corrupted 1:1 Signal sessions or group sender keys.
+     */
+    readonly decryptRecovery?: WaDecryptRecoveryOptions
     /**
      * Optional client plugins – behavior hooks and/or coordinators exposed at
      * `client[exposeAs]`. See {@link defineWaClientPlugin}.
@@ -1680,6 +1691,24 @@ export interface WaClientEventMap {
      * not be fanned out is never resent.
      */
     readonly message_unavailable: (event: WaIncomingUnavailableMessageEvent) => void
+    /**
+     * An inbound stanza failed decryption and entered retry recovery. Reports
+     * the mapped Signal reason, scope (`direct` / `group` / `broadcast` /
+     * `status`), retry attempt, whether local session or sender-key state was
+     * reset, and the recovery action taken.
+     */
+    readonly decrypt_failure: (event: WaDecryptFailureEvent) => void
+    /**
+     * A stanza that previously failed decryption was later decrypted
+     * successfully, either through a retry resend or a primary-device
+     * placeholder resend.
+     */
+    readonly decrypt_recovered: (event: WaDecryptRecoveredEvent) => void
+    /**
+     * Decrypt recovery permanently gave up on a stanza (exceeded retry limit,
+     * decrypt-failure queue saturation, or missing local registration info).
+     */
+    readonly decrypt_giveup: (event: WaDecryptGiveUpEvent) => void
     /**
      * Inbound `<receipt>` for an outgoing message – delivery, read, played,
      * server, etc. Use this to track message ACK progression.

@@ -13,6 +13,7 @@ import {
     type WaUploadMediaSource
 } from '@client/media'
 import {
+    buildMediaMessageContent,
     uploadMedia,
     type UploadResult,
     type WaMediaMessageOptions
@@ -21,6 +22,7 @@ import type {
     WaDownloadMediaOptions,
     WaIncomingAddonEvent,
     WaIncomingMessageEvent,
+    WaIncomingMessageKey,
     WaSendMessageOptions
 } from '@client/types'
 import type { Logger } from '@infra/log/types'
@@ -40,7 +42,45 @@ import {
 } from '@message/crypto/addon-crypto'
 import { unwrapMessage } from '@message/encode/content'
 import { resolveMediaPayload } from '@message/encode/media-payload'
+import {
+    attachAlbumAssociation,
+    buildAlbumParentMessage,
+    normalizeAlbumInput,
+    type WaAlbumPublishResult,
+    type WaSendAlbumInput
+} from '@message/kinds/album'
+import {
+    buildCarouselMessageProto,
+    mergeCarouselCustomNodes,
+    prepareCarouselInput,
+    type WaCarouselCardHeader,
+    type WaCarouselPublishResult,
+    type WaSendCarouselInput,
+    type WaUploadedCarouselHeader
+} from '@message/kinds/carousel'
 import { encodeGroupHistoryBundle } from '@message/kinds/group-history'
+import {
+    buildInteractiveMessage,
+    type WaInteractivePublishResult,
+    type WaSendInteractiveInput
+} from '@message/kinds/interactive'
+import {
+    buildListMessage,
+    type MessageBuilder,
+    type WaSendListInput
+} from '@message/kinds/message-builder'
+import {
+    parseMessage,
+    type WaParsedMessage,
+    type WaSerializedQuotedMessage,
+    type WaSerializeMessageOptions
+} from '@message/kinds/serializer'
+import {
+    buildViewOnceRepostContent,
+    extractViewOnce,
+    type WaExtractViewOnceOptions,
+    type WaReadViewOnceResult
+} from '@message/kinds/view-once'
 import type {
     WaMediaRetryRequest,
     WaMediaRetryRequester,
@@ -49,6 +89,7 @@ import type {
 import type { PeerDataOperationRequester } from '@message/primitives/peer-data-operation'
 import type {
     WaMessagePublishResult,
+    WaSendMediaMessage,
     WaSendMessageContent,
     WaSendReceiptEventOptions,
     WaSendReceiptInput,
@@ -56,7 +97,7 @@ import type {
 } from '@message/types'
 import type { WaMexOperationResponses } from '@mex'
 import { proto, type Proto } from '@proto'
-import { applyDeviceToJid, isGroupJid, normalizeRecipientJid } from '@protocol/jid'
+import { applyDeviceToJid, isGroupJid, isNewsletterJid, normalizeRecipientJid } from '@protocol/jid'
 import type { WaMessageSecretStore } from '@store/contracts/message-secret.store'
 import type { WaMessageStore } from '@store/contracts/message.store'
 import { runMexQuery, type WaMexQuerySocket } from '@transport/node/mex/client'
@@ -294,6 +335,66 @@ async function normalizeUploadSource(source: WaUploadMediaSource): Promise<Uint8
         return source
     }
     throw new Error('media upload received unsupported source type')
+}
+
+export type WaSendAlbumOptions = WaSendMessageOptions & {
+    readonly delayMs?: number
+}
+
+function waitMs(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+        setTimeout(resolve, ms)
+    })
+}
+
+/** Send options for {@link WaMessageCoordinator.sendCarousel}. */
+export type WaSendCarouselOptions = WaSendMessageOptions
+export type WaSendInteractiveOptions = WaSendMessageOptions
+export type WaReadViewOnceOptions = WaDownloadMediaOptions & WaExtractViewOnceOptions
+
+export type WaForwardViewOnceOptions = WaSendMessageOptions & {
+    readonly caption?: string
+    readonly downloadOptions?: WaDownloadMediaOptions
+    readonly includeQuoted?: boolean
+}
+
+export interface WaBoundQuotedMessage extends WaSerializedQuotedMessage {
+    readonly download: (options?: WaDownloadMediaOptions) => Promise<Readable>
+    readonly downloadBytes: (options?: WaDownloadMediaOptions) => Promise<Uint8Array>
+}
+
+export interface WaSerializedMessage extends Omit<WaParsedMessage<WaIncomingMessageKey>, 'quoted'> {
+    readonly event: WaIncomingMessageEvent
+    readonly quoted: WaBoundQuotedMessage | null
+    readonly reply: (
+        content: WaSendMessageContent,
+        options?: WaSendMessageOptions
+    ) => Promise<WaMessagePublishResult>
+    readonly send: (
+        content: WaSendMessageContent,
+        options?: WaSendMessageOptions
+    ) => Promise<WaMessagePublishResult>
+    readonly react: (emoji: string) => Promise<WaMessagePublishResult>
+    readonly revoke: () => Promise<WaMessagePublishResult>
+    readonly download: (options?: WaDownloadMediaOptions) => Promise<Readable>
+    readonly downloadBytes: (options?: WaDownloadMediaOptions) => Promise<Uint8Array>
+}
+
+function toCarouselHeaderMediaContent(header: WaCarouselCardHeader): WaSendMediaMessage {
+    const rest: Record<string, unknown> = {}
+    for (const key of Object.keys(header)) {
+        if (key !== 'type' && key !== 'title' && key !== 'subtitle') {
+            rest[key] = (header as unknown as Record<string, unknown>)[key]
+        }
+    }
+    if (header.type === 'image') {
+        return { ...rest, type: 'image' } as unknown as WaSendMediaMessage
+    }
+    if (header.type === 'gif') {
+        return { ...rest, type: 'video', gifPlayback: true } as unknown as WaSendMediaMessage
+    }
+    delete rest.gifPlayback
+    return { ...rest, type: 'video' } as unknown as WaSendMediaMessage
 }
 
 /**
@@ -679,6 +780,236 @@ export class WaMessageCoordinator {
         return this.messageDispatch.sendMessage(to, content, options)
     }
 
+    public async sendAlbum(
+        to: string,
+        input: WaSendAlbumInput,
+        options: WaSendAlbumOptions = {}
+    ): Promise<WaAlbumPublishResult> {
+        const recipientJid = normalizeRecipientJid(to)
+        if (isNewsletterJid(recipientJid)) {
+            throw new Error('albums are not supported in newsletter chats')
+        }
+
+        const { items, delayMs } = normalizeAlbumInput(input, options.delayMs, {
+            allowOmittedMimetype: !!this.mediaUploadOptions.media?.processor?.detectMimetype
+        })
+        const {
+            message: parentMessage,
+            expectedImageCount,
+            expectedVideoCount
+        } = buildAlbumParentMessage(items)
+
+        const baseSendOptions: WaSendMessageOptions = { ...options }
+        delete (baseSendOptions as { delayMs?: number }).delayMs
+        const parent = await this.messageDispatch.sendMessage(
+            recipientJid,
+            parentMessage,
+            baseSendOptions
+        )
+
+        const parentRemoteJid =
+            typeof this.messageDispatch.resolveAssociationChatJid === 'function'
+                ? await this.messageDispatch.resolveAssociationChatJid(recipientJid)
+                : recipientJid
+
+        const parentMessageKey: Proto.IMessageKey = {
+            remoteJid: parentRemoteJid,
+            fromMe: true,
+            id: parent.id
+        }
+
+        const childOptions: WaSendMessageOptions = {
+            ...baseSendOptions,
+            id: undefined
+        }
+
+        const publishedItems: WaMessagePublishResult[] = []
+        for (let index = 0; index < items.length; index += 1) {
+            if (index > 0 && delayMs > 0) {
+                await waitMs(delayMs)
+            }
+            const childContent = attachAlbumAssociation(items[index], parentMessageKey, index)
+            const sent = await this.messageDispatch.sendMessage(
+                recipientJid,
+                childContent,
+                childOptions
+            )
+            publishedItems.push(sent)
+        }
+
+        return {
+            parent,
+            items: publishedItems,
+            expectedImageCount,
+            expectedVideoCount
+        }
+    }
+
+    public async sendList(
+        to: string,
+        input: WaSendListInput,
+        options: WaSendMessageOptions = {}
+    ): Promise<WaMessagePublishResult> {
+        const recipientJid = normalizeRecipientJid(to)
+        if (isNewsletterJid(recipientJid)) {
+            throw new Error('list messages are not supported for newsletter recipients')
+        }
+        return this.messageDispatch.sendMessage(recipientJid, buildListMessage(input), options)
+    }
+
+    public async sendBuilt(
+        to: string,
+        builder: MessageBuilder,
+        options: WaSendMessageOptions = {}
+    ): Promise<WaMessagePublishResult> {
+        const recipientJid = normalizeRecipientJid(to)
+        if (isNewsletterJid(recipientJid)) {
+            throw new Error('interactive messages are not supported for newsletter recipients')
+        }
+        return this.messageDispatch.sendMessage(recipientJid, builder.build(), options)
+    }
+
+    public serialize(
+        event: WaIncomingMessageEvent,
+        options: WaSerializeMessageOptions = {}
+    ): WaSerializedMessage {
+        const parsed = parseMessage(event, options)
+        const parsedQuoted = parsed.quoted
+        const quoted: WaBoundQuotedMessage | null = parsedQuoted
+            ? {
+                  ...parsedQuoted,
+                  download: (downloadOptions?: WaDownloadMediaOptions) =>
+                      this.download(parsedQuoted.message, downloadOptions),
+                  downloadBytes: (downloadOptions?: WaDownloadMediaOptions) =>
+                      this.downloadBytes(parsedQuoted.message, downloadOptions)
+              }
+            : null
+
+        return {
+            ...parsed,
+            event,
+            quoted,
+            reply: (content: WaSendMessageContent, sendOptions: WaSendMessageOptions = {}) =>
+                this.send(parsed.chatJid, content, { ...sendOptions, quote: event }),
+            send: (content: WaSendMessageContent, sendOptions: WaSendMessageOptions = {}) =>
+                this.send(parsed.chatJid, content, sendOptions),
+            react: (emoji: string) =>
+                this.send(parsed.chatJid, { type: 'reaction', emoji, target: event }),
+            revoke: () => this.send(parsed.chatJid, { type: 'revoke', target: event }),
+            download: (downloadOptions?: WaDownloadMediaOptions) =>
+                this.download(event, downloadOptions),
+            downloadBytes: (downloadOptions?: WaDownloadMediaOptions) =>
+                this.downloadBytes(event, downloadOptions)
+        }
+    }
+
+    public async sendInteractive(
+        to: string,
+        input: WaSendInteractiveInput,
+        options: WaSendInteractiveOptions = {}
+    ): Promise<WaInteractivePublishResult> {
+        const recipientJid = normalizeRecipientJid(to)
+        if (isNewsletterJid(recipientJid)) {
+            throw new Error('interactive messages are not supported for newsletter recipients')
+        }
+
+        const { message, ...ids } = buildInteractiveMessage(input)
+        const result = await this.send(recipientJid, message, options)
+        return { ...result, ...ids }
+    }
+
+    /**
+     * Builds, validates, uploads header media for, and sends an interactive
+     * carousel message (`interactiveMessage.carouselMessage`) to `to`.
+     *
+     * Always attaches the `<biz><interactive type="native_flow" v="1"><native_flow v="9" name="mixed"/></interactive></biz>`
+     * stanza node (including cards without buttons) and merges any caller
+     * `options.customNodes` without overwriting it. Validation and newsletter
+     * rejection run before any media upload; if any card upload fails, no
+     * stanza is published.
+     *
+     * Live WhatsApp client rendering of `native_flow` `mixed` v9, `album`
+     * (`ALBUM_IMAGE`), `video`/`gif` headers, and incoming quick-reply response
+     * shapes must be verified on real devices.
+     *
+     * @throws when `to` is a newsletter, when any card/button/customNode fails
+     * validation, or when uploading any card header media fails.
+     * @example
+     * ```ts
+     * const res = await client.message.sendCarousel(jid, {
+     *     body: 'Featured items',
+     *     cards: [
+     *         {
+     *             header: {
+     *                 type: 'image',
+     *                 media: imageBytes,
+     *                 mimetype: 'image/jpeg',
+     *                 title: 'Item 1'
+     *             },
+     *             body: 'Fresh stock',
+     *             buttons: [
+     *                 { type: 'quick-reply', text: 'Buy' },
+     *                 { type: 'url', text: 'Details', url: 'https://example.com/item-1' }
+     *             ]
+     *         }
+     *     ]
+     * })
+     * console.log(res.id, res.cards[0].quickReplyIds)
+     * ```
+     */
+    public async sendCarousel(
+        to: string,
+        input: WaSendCarouselInput,
+        options: WaSendCarouselOptions = {}
+    ): Promise<WaCarouselPublishResult> {
+        const recipientJid = normalizeRecipientJid(to)
+        if (isNewsletterJid(recipientJid)) {
+            throw new Error('carousel messages are not supported for newsletter recipients')
+        }
+
+        const prepared = prepareCarouselInput(input, {
+            allowOmittedMimetype: !!this.mediaUploadOptions.media?.processor?.detectMimetype
+        })
+        const customNodes = mergeCarouselCustomNodes(options.customNodes)
+
+        const uploadedHeaders = new Array<WaUploadedCarouselHeader>(prepared.cards.length)
+        for (let i = 0; i < prepared.cards.length; i += 1) {
+            const header = prepared.cards[i].header
+            const built = await buildMediaMessageContent(
+                this.mediaUploadOptions,
+                toCarouselHeaderMediaContent(header),
+                { to: recipientJid }
+            )
+            if (header.type === 'image') {
+                if (!built.message.imageMessage) {
+                    throw new Error(
+                        `carousel card[${i}] image header upload produced no imageMessage`
+                    )
+                }
+                uploadedHeaders[i] = { type: 'image', imageMessage: built.message.imageMessage }
+            } else {
+                if (!built.message.videoMessage) {
+                    throw new Error(
+                        `carousel card[${i}] ${header.type} header upload produced no videoMessage`
+                    )
+                }
+                uploadedHeaders[i] = {
+                    type: header.type,
+                    videoMessage: built.message.videoMessage
+                }
+            }
+        }
+
+        const message = buildCarouselMessageProto(prepared, uploadedHeaders)
+        const publishResult = await this.send(recipientJid, message, {
+            ...options,
+            customNodes
+        })
+        return {
+            ...publishResult,
+            cards: prepared.cardButtons
+        }
+    }
     /**
      * Sends a receipt (delivery / read / played / inactive). Overloads:
      * - Pass one or many `WaIncomingMessageEvent` to auto-derive chat/sender
@@ -835,6 +1166,32 @@ export class WaMessageCoordinator {
     ): Promise<Uint8Array> {
         const stream = await this.download(source, options)
         return readAllBytes(stream, { maxBytes: options.maxBytes })
+    }
+
+    public async readViewOnce(
+        source: WaIncomingMessageEvent | Proto.IMessage,
+        options: WaReadViewOnceOptions = {}
+    ): Promise<WaReadViewOnceResult> {
+        const { includeQuoted, ...downloadOptions } = options
+        const extracted = extractViewOnce(source, { includeQuoted })
+        if (!extracted) {
+            throw new Error('message does not contain a view-once media payload')
+        }
+        const bytes = await this.downloadBytes(extracted.message, downloadOptions)
+        return { ...extracted, bytes }
+    }
+
+    public async forwardViewOnce(
+        to: string,
+        source: WaIncomingMessageEvent | Proto.IMessage,
+        options: WaForwardViewOnceOptions = {}
+    ): Promise<WaMessagePublishResult> {
+        const { caption, downloadOptions, includeQuoted, ...sendOptions } = options
+        const rvo = await this.readViewOnce(source, { ...downloadOptions, includeQuoted })
+        const content = buildViewOnceRepostContent(rvo, rvo.bytes, caption)
+        const nextSendOptions: WaSendMessageOptions = { ...sendOptions }
+        delete (nextSendOptions as { viewOnce?: boolean }).viewOnce
+        return this.send(to, content, nextSendOptions)
     }
 
     /**

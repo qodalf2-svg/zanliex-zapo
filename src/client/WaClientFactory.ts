@@ -72,6 +72,7 @@ import { createStoreCoexHistorySource } from '@client/messaging/coex-history'
 import { createDeviceFanoutResolver } from '@client/messaging/fanout'
 import { createGroupMetadataCache } from '@client/messaging/group-metadata'
 import { createAppStateSyncKeyProtocol } from '@client/messaging/key-protocol'
+import { createLidPnResolver, type WaLidPnResolver } from '@client/messaging/lid-pn'
 import { resolveLinkPreview, type WaLinkPreviewSurface } from '@client/messaging/link-preview'
 import {
     buildMediaMessageContent,
@@ -226,6 +227,7 @@ export interface WaClientDependencies {
     readonly incomingNode: WaIncomingNodeCoordinator
     readonly lowLevelCoordinator: WaLowLevelCoordinator
     readonly passiveTasks: WaPassiveTasksCoordinator
+    readonly lidPnResolver: WaLidPnResolver
     readonly groupCoordinator: WaGroupCoordinator
     readonly statusCoordinator: WaStatusCoordinator
     readonly broadcastListCoordinator: WaBroadcastListCoordinator
@@ -675,12 +677,25 @@ export function buildWaClientDependencies(input: {
         isMobilePrimary() && isHostedAdvAccount(getCurrentCredentials())
 
     let messageDispatch!: WaMessageDispatchCoordinator
+    let groupCoordinator!: WaGroupCoordinator
+    const lidPnResolver = createLidPnResolver({
+        contactStore: sessionStore.contacts,
+        deviceListStore: sessionStore.deviceList,
+        getCurrentCredentials,
+        resolveUserJidPair: (userJid) => signalDeviceSync.resolveUserJidPair(userJid),
+        queryGroupMetadata: (groupJid) => groupCoordinator.queryGroupMetadata(groupJid),
+        persistContact: runtime.persistContact,
+        logger
+    })
 
-    const groupCoordinator = createGroupCoordinator({
+    groupCoordinator = createGroupCoordinator({
         queryWithContext: runtime.queryWithContext,
         mexSocket: { query: runtime.query },
         sendMessage: (to, content, sendOptions) =>
-            messageDispatch.sendMessage(to, content, sendOptions)
+            messageDispatch.sendMessage(to, content, sendOptions),
+        getCurrentCredentials,
+        lidPnResolver,
+        onGroupMetadata: (metadata) => lidPnResolver.observeGroupMetadata(metadata)
     })
 
     const newsletterCoordinator = createNewsletterCoordinator({
@@ -916,7 +931,25 @@ export function buildWaClientDependencies(input: {
         isMobilePrimary,
         isHostedPrimary,
         getAbPropNumber: (name) => abPropsCoordinator.getConfigValue<number>(name),
-        pqPolicy
+        pqPolicy,
+        decryptRecovery: options.decryptRecovery,
+        resolvePeerAlternateUserJid: async (userJid) => {
+            const snapshot = await sessionStore.deviceList.findByAnyUserJid(userJid)
+            if (!snapshot) {
+                return null
+            }
+            const normalized = toUserJid(userJid)
+            const candidates = [snapshot.userJid, snapshot.altUserJid]
+            for (const candidate of candidates) {
+                if (candidate && toUserJid(candidate) !== normalized) {
+                    return toUserJid(candidate)
+                }
+            }
+            return null
+        },
+        emitDecryptFailure: (event) => runtime.emitEvent('decrypt_failure', event),
+        emitDecryptRecovered: (event) => runtime.emitEvent('decrypt_recovered', event),
+        emitDecryptGiveUp: (event) => runtime.emitEvent('decrypt_giveup', event)
     })
 
     const botCoordinator = createBotCoordinator({
@@ -1120,6 +1153,7 @@ export function buildWaClientDependencies(input: {
         senderKeyManager,
         onDecryptFailure: (context: WaRetryDecryptFailureContext, error: unknown) =>
             retryCoordinator.onDecryptFailure(context, error),
+        onDecryptSuccess: (context) => retryCoordinator.onDecryptSuccess(context),
         requestPlaceholderResend: (context: WaRetryDecryptFailureContext) =>
             retryCoordinator.onUnavailableMessage(context),
         emitIncomingMessage: (event: WaIncomingMessageEvent) => {
@@ -1661,6 +1695,7 @@ export function buildWaClientDependencies(input: {
         incomingNode,
         lowLevelCoordinator,
         passiveTasks,
+        lidPnResolver,
         groupCoordinator,
         statusCoordinator,
         broadcastListCoordinator,

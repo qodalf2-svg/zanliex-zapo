@@ -16,9 +16,12 @@ import { proto } from '@proto'
 import { WA_MESSAGE_TAGS, WA_MESSAGE_TYPES, WA_NACK_REASONS } from '@protocol/constants'
 import {
     isBotJid,
+    isBroadcastJid,
+    isGroupJid,
     isGroupOrBroadcastJid,
     isHostedDeviceJid,
     isOwnAccountJid,
+    isStatusBroadcastJid,
     normalizeDeviceJid,
     parseJidFull,
     parseSignalAddressFromJid,
@@ -26,17 +29,34 @@ import {
     toUserJid
 } from '@protocol/jid'
 import {
+    DEFAULT_DECRYPT_PEER_BURST_THRESHOLD,
+    DEFAULT_DECRYPT_PEER_BURST_WINDOW_MS,
+    DEFAULT_DECRYPT_PEER_COOLDOWN_MS,
     MAX_RETRY_ATTEMPTS,
     RETRY_KEYS_MIN_COUNT,
     RETRY_OUTBOUND_TTL_MS,
-    RETRY_REASON
+    type WaRetryReasonCode
 } from '@retry/constants'
 import { parseRetryReceiptRequest, pickRetryStateMax } from '@retry/parse'
-import { mapRetryReasonFromError } from '@retry/reason'
+import {
+    getRetryReasonName,
+    isCorruptedSessionReason,
+    isImmediateSenderKeyResetReason,
+    mapRetryReasonFromError
+} from '@retry/reason'
 import { WaRetryReplayService } from '@retry/replay'
 import type {
+    WaDecryptFailureEvent,
+    WaDecryptGiveUpEvent,
+    WaDecryptRecoveredEvent,
+    WaDecryptRecoveryAction,
+    WaDecryptRecoveryGiveUpCause,
+    WaDecryptRecoveryOptions,
+    WaDecryptRecoveryScope,
+    WaDecryptRecoveryVia,
     WaParsedRetryRequest,
     WaRetryDecryptFailureContext,
+    WaRetryDecryptSuccessContext,
     WaRetryKeyBundle,
     WaRetryOutboundMessageRecord,
     WaRetryOutboundState
@@ -106,6 +126,17 @@ interface WaRetryCoordinatorOptions {
     readonly getAbPropNumber?: (name: WaAbPropName) => number
     /** Post-quantum gates; omitted means classic Signal only. */
     readonly pqPolicy?: SignalPqPolicy
+    /** Inbound decrypt-recovery tuning (per-peer cooldown and corrupted-state auto-reset). */
+    readonly decryptRecovery?: WaDecryptRecoveryOptions
+    /**
+     * Resolves an alternate PN/LID user JID for a peer so 1:1 corrupted-session
+     * recovery can clean up stale alias session scopes alongside the primary one.
+     */
+    readonly resolvePeerAlternateUserJid?: (userJid: string) => Promise<string | null>
+    readonly emitDecryptFailure?: (event: WaDecryptFailureEvent) => void
+    readonly emitDecryptRecovered?: (event: WaDecryptRecoveredEvent) => void
+    readonly emitDecryptGiveUp?: (event: WaDecryptGiveUpEvent) => void
+    readonly now?: () => number
 }
 
 type RetryAuthorization =
@@ -116,9 +147,36 @@ interface RetryDecryptFailurePreparation {
     readonly registrationId: number
     readonly retryCount: number
     readonly retryKeys?: WaRetryKeyBundle
-    readonly retryReason: number | undefined
+    readonly retryReason: WaRetryReasonCode | undefined
     readonly timestamp: string
     readonly delegatedToPlaceholderResend: boolean
+    readonly action: WaDecryptRecoveryAction
+    readonly sessionReset: boolean
+}
+
+interface ResolvedDecryptRecoveryConfig {
+    readonly peerCooldownMs: number
+    readonly peerBurstThreshold: number
+    readonly peerBurstWindowMs: number
+    readonly autoResetCorruptedState: boolean
+}
+
+interface PeerDecryptFailureWindow {
+    windowStartMs: number
+    count: number
+    cooldownUntilMs: number
+    expiresAtMs: number
+}
+
+interface PendingDecryptFailureRecord {
+    readonly stanzaId: string
+    readonly chatJid: string
+    readonly senderJid: string
+    readonly scope: WaDecryptRecoveryScope
+    readonly firstFailedAtMs: number
+    attempts: number
+    lastReasonCode?: WaRetryReasonCode
+    expiresAtMs: number
 }
 
 interface RetryResendPreparation {
@@ -130,6 +188,9 @@ interface RetryResendPreparation {
 
 const RETRY_CLEANUP_INTERVAL_MS = 30_000
 const RETRY_SESSION_BASE_KEY_CACHE_MAX_ENTRIES = 8_192
+const PEER_FAILURE_WINDOW_MAX_ENTRIES = 8_192
+const PENDING_DECRYPT_FAILURE_MAX_ENTRIES = 4_096
+const PENDING_DECRYPT_FAILURE_MIN_TTL_MS = 5 * 60 * 1000
 
 // Decrypt-failure handling runs off the inbound pipeline (keys-section builds
 // serialize on the prekey lock and hit the store); excess under flood is dropped.
@@ -167,14 +228,54 @@ interface RetrySessionBaseKeySnapshot {
     readonly expiresAtMs: number
 }
 
-function getRetryReasonName(code: number | undefined): string | undefined {
-    if (code === undefined) {
-        return undefined
+function classifyDecryptScope(from: string): WaDecryptRecoveryScope {
+    if (isStatusBroadcastJid(from)) {
+        return 'status'
     }
-    for (const reasonName in RETRY_REASON) {
-        if (RETRY_REASON[reasonName as keyof typeof RETRY_REASON] === code) return reasonName
+    if (isGroupJid(from)) {
+        return 'group'
     }
-    return 'unknown'
+    if (isBroadcastJid(from)) {
+        return 'broadcast'
+    }
+    return 'direct'
+}
+
+function normalizePeerKey(jid: string): string {
+    try {
+        return normalizeDeviceJid(jid)
+    } catch {
+        return jid
+    }
+}
+
+function resolveDecryptRecoveryConfig(
+    options: WaDecryptRecoveryOptions | undefined
+): ResolvedDecryptRecoveryConfig {
+    const peerCooldownMs =
+        options?.peerCooldownMs !== undefined &&
+        Number.isFinite(options.peerCooldownMs) &&
+        options.peerCooldownMs >= 0
+            ? Math.trunc(options.peerCooldownMs)
+            : DEFAULT_DECRYPT_PEER_COOLDOWN_MS
+    const peerBurstThreshold =
+        options?.peerBurstThreshold !== undefined &&
+        Number.isFinite(options.peerBurstThreshold) &&
+        options.peerBurstThreshold >= 1
+            ? Math.trunc(options.peerBurstThreshold)
+            : DEFAULT_DECRYPT_PEER_BURST_THRESHOLD
+    const peerBurstWindowMs =
+        options?.peerBurstWindowMs !== undefined &&
+        Number.isFinite(options.peerBurstWindowMs) &&
+        options.peerBurstWindowMs >= 1
+            ? Math.trunc(options.peerBurstWindowMs)
+            : DEFAULT_DECRYPT_PEER_BURST_WINDOW_MS
+    return {
+        peerCooldownMs,
+        peerBurstThreshold,
+        peerBurstWindowMs,
+        autoResetCorruptedState: options?.autoResetCorruptedState !== false
+    }
 }
 
 function getRemoteRetryReasonLogFields(reason: number | undefined): {
@@ -206,10 +307,15 @@ function resolvePlaceholderResendSkipSubtype(node: BinaryNode): string | null {
 export class WaRetryCoordinator {
     private readonly deps: WaRetryCoordinatorOptions
     private readonly pqPolicy: SignalPqPolicy
+    private readonly recoveryConfig: ResolvedDecryptRecoveryConfig
+    private readonly now: () => number
     private readonly retryTtlMs: number
+    private readonly pendingDecryptTtlMs: number
     private readonly retryReplayService: WaRetryReplayService
     private readonly retryProcessingByMessageId: Map<string, Promise<void>>
     private readonly retrySessionBaseKeys: Map<string, RetrySessionBaseKeySnapshot>
+    private readonly peerFailureWindows: Map<string, PeerDecryptFailureWindow>
+    private readonly pendingDecryptFailures: Map<string, PendingDecryptFailureRecord>
     private nextRetryCleanupAtMs = 0
     private readonly placeholderInFlight: Set<string> = new Set()
     private placeholderQueue: PlaceholderResendQueueItem[] = []
@@ -219,7 +325,10 @@ export class WaRetryCoordinator {
     public constructor(options: WaRetryCoordinatorOptions) {
         this.deps = options
         this.pqPolicy = options.pqPolicy ?? SIGNAL_PQ_DISABLED
+        this.recoveryConfig = resolveDecryptRecoveryConfig(options.decryptRecovery)
+        this.now = options.now ?? (() => Date.now())
         this.retryTtlMs = options.retryStore.getTtlMs?.() ?? RETRY_OUTBOUND_TTL_MS
+        this.pendingDecryptTtlMs = Math.max(this.retryTtlMs, PENDING_DECRYPT_FAILURE_MIN_TTL_MS)
         this.retryReplayService = new WaRetryReplayService({
             logger: options.logger,
             messageClient: options.messageClient,
@@ -235,6 +344,8 @@ export class WaRetryCoordinator {
         })
         this.retryProcessingByMessageId = new Map()
         this.retrySessionBaseKeys = new Map()
+        this.peerFailureWindows = new Map()
+        this.pendingDecryptFailures = new Map()
         this.decryptFailureQueue = new BoundedTaskQueue(
             DECRYPT_FAILURE_QUEUE_MAX_SIZE,
             DECRYPT_FAILURE_QUEUE_MAX_CONCURRENCY
@@ -256,6 +367,21 @@ export class WaRetryCoordinator {
                         from: context.from,
                         participant: context.participant
                     })
+                    const reasonCode = mapRetryReasonFromError(error)
+                    const errorMessage = toError(error).message
+                    this.emitDecryptFailureEvent(context, {
+                        retryCount: 0,
+                        reasonCode,
+                        errorMessage,
+                        action: 'queue_saturated',
+                        sessionReset: false
+                    })
+                    this.emitDecryptGiveUpEvent(context, {
+                        retryCount: 0,
+                        reasonCode,
+                        errorMessage,
+                        cause: 'queue_saturated'
+                    })
                     return
                 }
                 this.deps.logger.warn('failed to schedule decrypt-failure retry', {
@@ -268,14 +394,71 @@ export class WaRetryCoordinator {
         return Promise.resolve(true)
     }
 
+    /**
+     * Records a successful inbound message decrypt so any prior failure for
+     * the same stanza emits `decrypt_recovered` and clears active peer
+     * cooldown suppression.
+     */
+    public onDecryptSuccess(context: WaRetryDecryptSuccessContext): void {
+        const senderJid = context.participant ?? context.from
+        const peerKey = normalizePeerKey(senderJid)
+        if (this.peerFailureWindows.has(peerKey)) {
+            this.peerFailureWindows.delete(peerKey)
+        }
+        this.completePendingDecryptRecovery(context.stanzaId, 'retry_resend')
+    }
+
     private async handleDecryptFailure(
         context: WaRetryDecryptFailureContext,
         error: unknown
     ): Promise<void> {
+        const nowMs = this.now()
+        const reasonCode = mapRetryReasonFromError(error)
+        const errorMessage = toError(error).message
+        const senderJid = context.participant ?? context.from
+        const peerKey = normalizePeerKey(senderJid)
+
         try {
-            const prepared = await this.prepareDecryptFailureRetry(context, error)
-            if (prepared && !prepared.delegatedToPlaceholderResend) {
-                await this.sendDecryptFailureRetryReceipt(context, prepared)
+            const cooldownRemainingMs = this.checkAndUpdatePeerCooldown(peerKey, nowMs)
+            if (cooldownRemainingMs !== null) {
+                this.deps.logger.debug('decrypt-failure retry suppressed by peer cooldown', {
+                    id: context.stanzaId,
+                    from: context.from,
+                    participant: context.participant,
+                    reasonCode,
+                    cooldownRemainingMs
+                })
+                this.emitDecryptFailureEvent(context, {
+                    retryCount: 0,
+                    reasonCode,
+                    errorMessage,
+                    action: 'cooldown_suppressed',
+                    sessionReset: false,
+                    cooldownRemainingMs
+                })
+                await this.sendDecryptFailureAck(context)
+                return
+            }
+
+            this.recordPendingDecryptFailure(context, reasonCode, nowMs)
+
+            const prepared = await this.prepareDecryptFailureRetry(
+                context,
+                reasonCode,
+                errorMessage,
+                nowMs
+            )
+            if (prepared) {
+                if (!prepared.delegatedToPlaceholderResend) {
+                    await this.sendDecryptFailureRetryReceipt(context, prepared)
+                }
+                this.emitDecryptFailureEvent(context, {
+                    retryCount: prepared.retryCount,
+                    reasonCode: prepared.retryReason,
+                    errorMessage,
+                    action: prepared.action,
+                    sessionReset: prepared.sessionReset
+                })
             }
             // Ack the failed stanza even on the give-up path: the retry receipt
             // asks for a resend but does not consume the message, so without the
@@ -342,14 +525,28 @@ export class WaRetryCoordinator {
 
     private async prepareDecryptFailureRetry(
         context: WaRetryDecryptFailureContext,
-        error: unknown
+        retryReason: WaRetryReasonCode | undefined,
+        errorMessage: string,
+        nowMs: number
     ): Promise<RetryDecryptFailurePreparation | null> {
-        const nowMs = Date.now()
         const registrationInfo = await this.deps.signalStore.getRegistrationInfo()
         if (!registrationInfo) {
             this.deps.logger.warn('retry receipt skipped: missing local registration info', {
                 id: context.stanzaId,
                 from: context.from
+            })
+            this.emitDecryptFailureEvent(context, {
+                retryCount: 0,
+                reasonCode: retryReason,
+                errorMessage,
+                action: 'give_up',
+                sessionReset: false
+            })
+            this.emitDecryptGiveUpEvent(context, {
+                retryCount: 0,
+                reasonCode: retryReason,
+                errorMessage,
+                cause: 'missing_registration'
             })
             return null
         }
@@ -371,6 +568,19 @@ export class WaRetryCoordinator {
                 participant: context.participant,
                 retryCount
             })
+            this.emitDecryptFailureEvent(context, {
+                retryCount,
+                reasonCode: retryReason,
+                errorMessage,
+                action: 'give_up',
+                sessionReset: false
+            })
+            this.emitDecryptGiveUpEvent(context, {
+                retryCount,
+                reasonCode: retryReason,
+                errorMessage,
+                cause: 'max_retries'
+            })
             return null
         }
         const delegatedToPlaceholderResend =
@@ -380,26 +590,377 @@ export class WaRetryCoordinator {
             return {
                 registrationId: registrationInfo.registrationId,
                 retryCount,
-                retryReason: mapRetryReasonFromError(error),
+                retryReason,
                 timestamp: context.t ?? String(Math.trunc(nowMs / 1000)),
-                delegatedToPlaceholderResend: true
+                delegatedToPlaceholderResend: true,
+                action: 'placeholder_resend',
+                sessionReset: false
             }
         }
+        const resetKind = await this.recoverCorruptedDecryptState(context, retryReason, retryCount)
         const senderDeviceJid = context.participant ?? context.from
         const forceKeysForHosted = senderDeviceJid ? isHostedDeviceJid(senderDeviceJid) : false
+        const includeKeys =
+            resetKind === 'session' || forceKeysForHosted || retryCount >= RETRY_KEYS_MIN_COUNT
+        const retryKeys = includeKeys
+            ? ((await this.buildRetryKeysSection(registrationInfo.identityKeyPair.pubKey, {
+                  stanzaId: context.stanzaId,
+                  from: context.from
+              })) ?? undefined)
+            : undefined
+        const action: WaDecryptRecoveryAction =
+            resetKind === 'sender_key'
+                ? 'sender_key_reset_and_retry'
+                : resetKind === 'session'
+                  ? 'session_reset_and_retry'
+                  : retryKeys !== undefined
+                    ? 'retry_receipt_with_keys'
+                    : 'retry_receipt'
         return {
             registrationId: registrationInfo.registrationId,
             retryCount,
-            retryKeys:
-                forceKeysForHosted || retryCount >= RETRY_KEYS_MIN_COUNT
-                    ? ((await this.buildRetryKeysSection(registrationInfo.identityKeyPair.pubKey, {
-                          stanzaId: context.stanzaId,
-                          from: context.from
-                      })) ?? undefined)
-                    : undefined,
-            retryReason: mapRetryReasonFromError(error),
+            retryKeys,
+            retryReason,
             timestamp: context.t ?? String(Math.trunc(nowMs / 1000)),
-            delegatedToPlaceholderResend: false
+            delegatedToPlaceholderResend: false,
+            action,
+            sessionReset: resetKind !== 'none'
+        }
+    }
+
+    private async recoverCorruptedDecryptState(
+        context: WaRetryDecryptFailureContext,
+        retryReason: WaRetryReasonCode | undefined,
+        retryCount: number
+    ): Promise<'none' | 'session' | 'sender_key'> {
+        if (
+            !this.recoveryConfig.autoResetCorruptedState ||
+            !isCorruptedSessionReason(retryReason)
+        ) {
+            return 'none'
+        }
+
+        const isGroupChat = isGroupOrBroadcastJid(context.from)
+        const isSenderKeyEnc = context.encType === 'skmsg'
+
+        if (isGroupChat && isSenderKeyEnc) {
+            if (
+                !context.participant ||
+                typeof this.deps.senderKeyStore?.deleteDeviceSenderKey !== 'function'
+            ) {
+                return 'none'
+            }
+            const shouldResetSenderKey =
+                isImmediateSenderKeyResetReason(retryReason) || retryCount >= RETRY_KEYS_MIN_COUNT
+            if (!shouldResetSenderKey) {
+                return 'none'
+            }
+            try {
+                const senderAddress = parseSignalAddressFromJid(context.participant)
+                await this.deps.senderKeyStore.deleteDeviceSenderKey(senderAddress, context.from)
+                this.deps.logger.debug('reset corrupted local sender key for group decrypt retry', {
+                    id: context.stanzaId,
+                    groupJid: context.from,
+                    participant: context.participant,
+                    retryCount,
+                    reasonCode: retryReason
+                })
+                return 'sender_key'
+            } catch (error) {
+                this.deps.logger.warn('failed to reset local sender key on decrypt failure', {
+                    id: context.stanzaId,
+                    groupJid: context.from,
+                    participant: context.participant,
+                    message: toError(error).message
+                })
+                return 'none'
+            }
+        }
+
+        if (retryCount < RETRY_KEYS_MIN_COUNT) {
+            return 'none'
+        }
+        if (typeof this.deps.sessionStore?.deleteSession !== 'function') {
+            return 'none'
+        }
+        const senderJid = context.participant ?? context.from
+        try {
+            const credentials = this.deps.getCurrentCredentials()
+            const sessionAddress = toSignalSessionAddress(
+                senderJid,
+                credentials?.meJid,
+                credentials?.meLid
+            )
+            await deleteSessionScopes(this.deps.sessionStore, sessionAddress)
+
+            const altUserJid = await this.resolveAlternateSenderUserJid(context, senderJid)
+            if (altUserJid) {
+                const altParsed = parseSignalAddressFromJid(altUserJid)
+                const altAddress = {
+                    user: altParsed.user,
+                    server: altParsed.server,
+                    device: sessionAddress.device
+                }
+                if (
+                    altAddress.user !== sessionAddress.user ||
+                    altAddress.server !== sessionAddress.server
+                ) {
+                    await deleteSessionScopes(this.deps.sessionStore, altAddress)
+                }
+            }
+
+            this.deps.logger.debug('reset corrupted local signal session for decrypt retry', {
+                id: context.stanzaId,
+                from: context.from,
+                sender: senderJid,
+                hasAlternateAlias: altUserJid !== null,
+                retryCount,
+                reasonCode: retryReason
+            })
+            return 'session'
+        } catch (error) {
+            this.deps.logger.warn('failed to reset local signal session on decrypt failure', {
+                id: context.stanzaId,
+                from: context.from,
+                sender: senderJid,
+                message: toError(error).message
+            })
+            return 'none'
+        }
+    }
+
+    private async resolveAlternateSenderUserJid(
+        context: WaRetryDecryptFailureContext,
+        senderJid: string
+    ): Promise<string | null> {
+        const attrs = context.messageNode.attrs
+        const rawAlt = context.participant
+            ? (attrs.participant_lid ?? attrs.participant_pn)
+            : (attrs.sender_lid ?? attrs.sender_pn)
+        const senderUserJid = toUserJid(senderJid)
+        if (rawAlt) {
+            const normalizedAlt = toUserJid(rawAlt)
+            if (normalizedAlt !== senderUserJid) {
+                return normalizedAlt
+            }
+        }
+        if (!this.deps.resolvePeerAlternateUserJid) {
+            return null
+        }
+        try {
+            const resolved = await this.deps.resolvePeerAlternateUserJid(senderUserJid)
+            if (!resolved) {
+                return null
+            }
+            const normalizedResolved = toUserJid(resolved)
+            return normalizedResolved !== senderUserJid ? normalizedResolved : null
+        } catch (error) {
+            this.deps.logger.debug('failed to resolve alternate peer jid during decrypt recovery', {
+                id: context.stanzaId,
+                sender: senderJid,
+                message: toError(error).message
+            })
+            return null
+        }
+    }
+
+    private checkAndUpdatePeerCooldown(peerKey: string, nowMs: number): number | null {
+        const { peerCooldownMs, peerBurstThreshold, peerBurstWindowMs } = this.recoveryConfig
+        if (peerCooldownMs <= 0) {
+            return null
+        }
+        const existing = this.peerFailureWindows.get(peerKey)
+        if (existing && nowMs < existing.cooldownUntilMs) {
+            return existing.cooldownUntilMs - nowMs
+        }
+        const expiresAtMs = nowMs + Math.max(peerBurstWindowMs, peerCooldownMs)
+        if (
+            !existing ||
+            existing.cooldownUntilMs > 0 ||
+            nowMs - existing.windowStartMs > peerBurstWindowMs
+        ) {
+            setBoundedMapEntry(
+                this.peerFailureWindows,
+                peerKey,
+                {
+                    windowStartMs: nowMs,
+                    count: 1,
+                    cooldownUntilMs: 0,
+                    expiresAtMs
+                },
+                PEER_FAILURE_WINDOW_MAX_ENTRIES
+            )
+            return null
+        }
+        existing.count += 1
+        existing.expiresAtMs = expiresAtMs
+        if (existing.count > peerBurstThreshold) {
+            existing.cooldownUntilMs = nowMs + peerCooldownMs
+            existing.expiresAtMs = existing.cooldownUntilMs
+            return peerCooldownMs
+        }
+        return null
+    }
+
+    private recordPendingDecryptFailure(
+        context: WaRetryDecryptFailureContext,
+        reasonCode: WaRetryReasonCode | undefined,
+        nowMs: number
+    ): void {
+        if (!context.stanzaId) {
+            return
+        }
+        const expiresAtMs = nowMs + this.pendingDecryptTtlMs
+        const existing = this.pendingDecryptFailures.get(context.stanzaId)
+        if (existing) {
+            existing.attempts += 1
+            existing.lastReasonCode = reasonCode ?? existing.lastReasonCode
+            existing.expiresAtMs = expiresAtMs
+            return
+        }
+        setBoundedMapEntry(
+            this.pendingDecryptFailures,
+            context.stanzaId,
+            {
+                stanzaId: context.stanzaId,
+                chatJid: context.from,
+                senderJid: context.participant ?? context.from,
+                scope: classifyDecryptScope(context.from),
+                firstFailedAtMs: nowMs,
+                attempts: 1,
+                lastReasonCode: reasonCode,
+                expiresAtMs
+            },
+            PENDING_DECRYPT_FAILURE_MAX_ENTRIES
+        )
+    }
+
+    private completePendingDecryptRecovery(stanzaId: string, via: WaDecryptRecoveryVia): void {
+        if (!stanzaId) {
+            return
+        }
+        const pending = this.pendingDecryptFailures.get(stanzaId)
+        if (!pending) {
+            return
+        }
+        this.pendingDecryptFailures.delete(stanzaId)
+        const nowMs = this.now()
+        if (pending.expiresAtMs <= nowMs) {
+            return
+        }
+        const event: WaDecryptRecoveredEvent = {
+            stanzaId: pending.stanzaId,
+            chatJid: pending.chatJid,
+            senderJid: pending.senderJid,
+            scope: pending.scope,
+            via,
+            attempts: pending.attempts,
+            elapsedMs: Math.max(0, nowMs - pending.firstFailedAtMs),
+            ...(pending.lastReasonCode !== undefined
+                ? {
+                      lastReasonCode: pending.lastReasonCode,
+                      lastReasonName: getRetryReasonName(pending.lastReasonCode)
+                  }
+                : {})
+        }
+        this.emitDecryptRecoveredSafe(event)
+    }
+
+    private emitDecryptFailureEvent(
+        context: WaRetryDecryptFailureContext,
+        details: {
+            readonly retryCount: number
+            readonly reasonCode: WaRetryReasonCode | undefined
+            readonly errorMessage: string
+            readonly action: WaDecryptRecoveryAction
+            readonly sessionReset: boolean
+            readonly cooldownRemainingMs?: number
+        }
+    ): void {
+        if (!this.deps.emitDecryptFailure) {
+            return
+        }
+        const event: WaDecryptFailureEvent = {
+            stanzaId: context.stanzaId,
+            chatJid: context.from,
+            senderJid: context.participant ?? context.from,
+            scope: classifyDecryptScope(context.from),
+            ...(context.encType !== undefined ? { encType: context.encType } : {}),
+            retryCount: details.retryCount,
+            ...(details.reasonCode !== undefined
+                ? {
+                      reasonCode: details.reasonCode,
+                      reasonName: getRetryReasonName(details.reasonCode)
+                  }
+                : {}),
+            errorMessage: details.errorMessage,
+            action: details.action,
+            offline: context.messageNode.attrs.offline !== undefined,
+            sessionReset: details.sessionReset,
+            ...(details.cooldownRemainingMs !== undefined
+                ? { cooldownRemainingMs: details.cooldownRemainingMs }
+                : {})
+        }
+        try {
+            this.deps.emitDecryptFailure(event)
+        } catch (error) {
+            this.deps.logger.warn('decrypt_failure event listener threw', {
+                id: context.stanzaId,
+                message: toError(error).message
+            })
+        }
+    }
+
+    private emitDecryptGiveUpEvent(
+        context: WaRetryDecryptFailureContext,
+        details: {
+            readonly retryCount: number
+            readonly reasonCode: WaRetryReasonCode | undefined
+            readonly errorMessage: string
+            readonly cause: WaDecryptRecoveryGiveUpCause
+        }
+    ): void {
+        if (!this.deps.emitDecryptGiveUp) {
+            return
+        }
+        const event: WaDecryptGiveUpEvent = {
+            stanzaId: context.stanzaId,
+            chatJid: context.from,
+            senderJid: context.participant ?? context.from,
+            scope: classifyDecryptScope(context.from),
+            ...(context.encType !== undefined ? { encType: context.encType } : {}),
+            retryCount: details.retryCount,
+            ...(details.reasonCode !== undefined
+                ? {
+                      reasonCode: details.reasonCode,
+                      reasonName: getRetryReasonName(details.reasonCode)
+                  }
+                : {}),
+            errorMessage: details.errorMessage,
+            cause: details.cause,
+            offline: context.messageNode.attrs.offline !== undefined
+        }
+        try {
+            this.deps.emitDecryptGiveUp(event)
+        } catch (error) {
+            this.deps.logger.warn('decrypt_giveup event listener threw', {
+                id: context.stanzaId,
+                message: toError(error).message
+            })
+        }
+    }
+
+    private emitDecryptRecoveredSafe(event: WaDecryptRecoveredEvent): void {
+        if (!this.deps.emitDecryptRecovered) {
+            return
+        }
+        try {
+            this.deps.emitDecryptRecovered(event)
+        } catch (error) {
+            this.deps.logger.warn('decrypt_recovered event listener threw', {
+                id: event.stanzaId,
+                message: toError(error).message
+            })
         }
     }
 
@@ -1131,12 +1692,28 @@ export class WaRetryCoordinator {
         }
         this.nextRetryCleanupAtMs = nowMs + RETRY_CLEANUP_INTERVAL_MS
         this.cleanupRetrySessionBaseKeys(nowMs)
+        this.cleanupDecryptRecoveryState(nowMs)
         try {
             await this.deps.retryStore.cleanupExpired(nowMs)
         } catch (error) {
             this.deps.logger.warn('retry store cleanup failed', {
                 message: toError(error).message
             })
+        }
+    }
+
+    private cleanupDecryptRecoveryState(nowMs: number): void {
+        for (const [key, entry] of this.peerFailureWindows) {
+            if (entry.expiresAtMs > nowMs) {
+                continue
+            }
+            this.peerFailureWindows.delete(key)
+        }
+        for (const [key, entry] of this.pendingDecryptFailures) {
+            if (entry.expiresAtMs > nowMs) {
+                continue
+            }
+            this.pendingDecryptFailures.delete(key)
         }
     }
 
@@ -1321,6 +1898,10 @@ export class WaRetryCoordinator {
                     }
                     try {
                         const recovered = proto.WebMessageInfo.decode(bytes)
+                        const recoveredId = recovered.key?.id
+                        if (recoveredId) {
+                            this.completePendingDecryptRecovery(recoveredId, 'placeholder_resend')
+                        }
                         emitIncomingMessage(buildRecoveredIncomingEvent(recovered, meJid))
                     } catch (error) {
                         this.deps.logger.warn(

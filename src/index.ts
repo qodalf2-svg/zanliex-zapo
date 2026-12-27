@@ -16,8 +16,14 @@ export type {
 } from '@client/types'
 export type { WaClientPluginContext, WaClientPluginDefinition } from '@client/plugins'
 export type {
+    WaBoundQuotedMessage,
+    WaForwardViewOnceOptions,
     WaMediaUploadResult,
     WaMessageCoordinator,
+    WaReadViewOnceOptions,
+    WaSendCarouselOptions,
+    WaSendInteractiveOptions,
+    WaSerializedMessage,
     WaShareGroupHistoryInput,
     WaShareGroupHistoryResult,
     WaSyncSignalSessionOptions,
@@ -284,6 +290,7 @@ export type {
 } from '@client/coordinators/WaStatusCoordinator'
 export type {
     WaEncryptedMessageInput,
+    WaMediaInput,
     WaMessageAckMetadata,
     WaMessageKey,
     WaMessagePublishOptions,
@@ -326,6 +333,37 @@ export { decodeGroupHistoryBundle, encodeGroupHistoryBundle } from '@message/kin
 export { resolveMediaPayload, resolvePlaintextMediaPayload } from '@message/encode/media-payload'
 export { unpadPkcs7, writeRandomPadMax16 } from '@message/encode/padding'
 export type { WaGroupHistoryBundleEncoding } from '@message/kinds/group-history'
+export type {
+    WaCarouselButtonInput,
+    WaCarouselCallButton,
+    WaCarouselCardButtonResult,
+    WaCarouselCardHeader,
+    WaCarouselCardInput,
+    WaCarouselCardType,
+    WaCarouselCopyButton,
+    WaCarouselGifHeader,
+    WaCarouselImageHeader,
+    WaCarouselPublishResult,
+    WaCarouselQuickReplyButton,
+    WaCarouselUrlButton,
+    WaCarouselVideoHeader,
+    WaSendCarouselInput
+} from '@message/kinds/carousel'
+export {
+    buildInteractiveMessage,
+    type WaBuiltInteractiveMessage,
+    type WaInteractiveButtonInput,
+    type WaInteractivePublishResult,
+    type WaInteractiveSelectRow,
+    type WaInteractiveSelectSection,
+    type WaInteractiveSingleSelectButton,
+    type WaSendInteractiveInput
+} from '@message/kinds/interactive'
+export type {
+    WaInteractiveCopyButton,
+    WaInteractiveQuickReplyButton,
+    WaInteractiveUrlButton
+} from '@message/kinds/native-flow'
 export type {
     WaResolvedMediaPayload,
     WaResolvedPlaintextMediaPayload
@@ -507,3 +545,93 @@ export type {
 } from '@protocol'
 export { proto } from '@proto'
 export type { Proto } from '@proto'
+export type { WaSendAlbumOptions } from '@client/coordinators/WaMessageCoordinator'
+export {
+    attachAlbumAssociation,
+    buildAlbumParentMessage,
+    DEFAULT_ALBUM_ITEM_DELAY_MS,
+    normalizeAlbumInput
+} from '@message/kinds/album'
+export type {
+    WaAlbumMediaItem,
+    WaAlbumParentBuildResult,
+    WaAlbumPublishResult,
+    WaNormalizedAlbumInput,
+    WaSendAlbumInput
+} from '@message/kinds/album'
+export { extractButtonId, extractInteractiveResponse } from '@message/kinds/interactive-response'
+export type {
+    WaInteractiveResponse,
+    WaInteractiveResponseKind,
+    WaInteractiveResponseSource
+} from '@message/kinds/interactive-response'
+export { buildListMessage, MessageBuilder } from '@message/kinds/message-builder'
+export type {
+    WaFluentSelectRow,
+    WaFluentSelectSection,
+    WaLimitedTimeOfferInput,
+    WaListRowInput,
+    WaListSectionInput,
+    WaSendListInput
+} from '@message/kinds/message-builder'
+export { getRetryReasonName, RETRY_REASON } from '@retry'
+export type {
+    WaDecryptFailureEvent,
+    WaDecryptGiveUpEvent,
+    WaDecryptRecoveredEvent,
+    WaDecryptRecoveryAction,
+    WaDecryptRecoveryGiveUpCause,
+    WaDecryptRecoveryOptions,
+    WaDecryptRecoveryScope,
+    WaDecryptRecoveryVia,
+    WaRetryReasonCode,
+    WaRetryReasonName
+} from '@retry'
+export { buildViewOnceRepostContent, extractViewOnce } from '@message/kinds/view-once'
+export type {
+    WaExtractViewOnceOptions,
+    WaReadViewOnceResult,
+    WaViewOnceMediaKind,
+    WaViewOncePayload,
+    WaViewOnceSource
+} from '@message/kinds/view-once'
+export { extractMessageText, extractQuotedMessage, parseMessage } from '@message/kinds/serializer'
+export type {
+    WaIncomingMessageLike,
+    WaMessageKeyLike,
+    WaParsedMessage,
+    WaSerializedMediaInfo,
+    WaSerializedMediaKind,
+    WaSerializedMessageKind,
+    WaSerializedQuotedMessage,
+    WaSerializeMessageOptions
+} from '@message/kinds/serializer'
+export {
+    areSameUserJids,
+    createLidPnResolver,
+    DEFAULT_LID_PN_MAX_CACHE_ENTRIES,
+    extractPhoneNumber,
+    findGroupParticipant,
+    getGroupAdmins,
+    getGroupAdminStatus,
+    isGroupAdmin,
+    isGroupBotAdmin,
+    isGroupSuperAdmin,
+    normalizeUserJidInput,
+    resolveLidPnFromGroupMetadata,
+    resolveLidPnFromMessageKey
+} from '@client/messaging/lid-pn'
+export type {
+    WaFindParticipantOptions,
+    WaGroupAdminStatus,
+    WaLidPnPair,
+    WaLidPnResolver,
+    WaLidPnResolverOptions,
+    WaLidPnResolveStatus,
+    WaLidPnSource,
+    WaOwnIdentityInput,
+    WaResolvedLidPn,
+    WaResolveLidPnOptions,
+    WaUserJidTarget,
+    WaUserJidTargetObject
+} from '@client/messaging/lid-pn'
