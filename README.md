@@ -82,6 +82,14 @@ client.on('message', async (event) => {
 await client.connect()
 ```
 
+## Group Member Tag
+
+Set your own member tag in a group with `client.group.setOwnMemberTag`. The tag is trimmed and internal whitespace is collapsed; an empty tag throws.
+
+```ts
+await client.group.setOwnMemberTag(groupJid, 'Mau Stickman')
+```
+
 ## Fork Roadmap
 
 1. **Status package builder** — first feature milestone.

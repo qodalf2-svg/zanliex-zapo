@@ -1,8 +1,11 @@
 import { parseParticipants as parseGroupEventParticipants } from '@client/events/group'
+import type { WaSendMessageOptions } from '@client/types'
+import type { WaMessagePublishResult, WaSendMessageContent } from '@message/types'
 import type { WaMexOperationResponses } from '@mex'
+import { proto } from '@proto'
 import { WA_DEFAULTS } from '@protocol/defaults'
 import { WA_GROUP_PARTICIPANT_TYPES, type WaGroupSetting } from '@protocol/group'
-import { parseJidFull } from '@protocol/jid'
+import { isGroupJid, normalizeRecipientJid, parseJidFull } from '@protocol/jid'
 import { WA_ADDRESSING_MODES } from '@protocol/message'
 import { WA_IQ_TYPES, WA_NODE_TAGS, WA_XMLNS } from '@protocol/nodes'
 import { WA_GROUP_NOTIFICATION_TAGS } from '@protocol/notification'
@@ -29,6 +32,7 @@ import {
     type WaGroupMemberLinkMode,
     type WaGroupMemberShareGroupHistoryMode
 } from '@transport/node/builders/group'
+import { mergeMetaNodeAttrs } from '@transport/node/builders/message'
 import {
     findNodeChild,
     getNodeChildrenByTag,
@@ -244,6 +248,11 @@ interface WaGroupCoordinatorOptions {
         contextData?: Readonly<Record<string, unknown>>
     ) => Promise<BinaryNode>
     readonly mexSocket?: WaMexQuerySocket
+    readonly sendMessage?: (
+        to: string,
+        content: WaSendMessageContent,
+        options?: WaSendMessageOptions
+    ) => Promise<WaMessagePublishResult>
 }
 
 /**
@@ -280,6 +289,19 @@ export interface WaGroupCoordinator {
         participants: readonly string[],
         options?: WaGroupCreateOptions
     ) => Promise<WaGroupMetadata>
+    /**
+     * Sets the current account's own member tag in the group. The tag is
+     * trimmed and internal whitespace runs are collapsed; an empty tag after
+     * normalization throws. Sends a `GROUP_MEMBER_LABEL_CHANGE`
+     * protocolMessage with `tag_reason=user_update` and
+     * `appdata=member_tag` meta. Caller `customNodes` are preserved
+     * alongside the library meta node.
+     */
+    readonly setOwnMemberTag: (
+        groupJid: string,
+        tag: string,
+        options?: WaSendMessageOptions
+    ) => Promise<WaMessagePublishResult>
     /** Renames the group. */
     readonly setSubject: (groupJid: string, subject: string) => Promise<void>
     /** Sets or clears the group description; pass `null` to remove it. */
@@ -911,6 +933,39 @@ export function createGroupCoordinator(options: WaGroupCoordinatorOptions): WaGr
             const result = await queryWithContext('group.create', node)
             assertIqResult(result, 'group.create')
             return parseGroupMetadata(result)
+        },
+
+        setOwnMemberTag: async (groupJid, tag, sendOptions) => {
+            const recipientJid = normalizeRecipientJid(groupJid)
+            if (!isGroupJid(recipientJid)) {
+                throw new Error(`setOwnMemberTag requires a group jid: ${recipientJid}`)
+            }
+            const label = tag.trim().replace(/\s+/g, ' ')
+            if (!label) {
+                throw new Error('setOwnMemberTag requires a non-empty tag')
+            }
+            if (!options.sendMessage) {
+                throw new Error('setOwnMemberTag requires a message sender')
+            }
+            return options.sendMessage(
+                recipientJid,
+                {
+                    protocolMessage: {
+                        type: proto.Message.ProtocolMessage.Type.GROUP_MEMBER_LABEL_CHANGE,
+                        memberLabel: {
+                            label,
+                            labelTimestamp: Math.floor(Date.now() / 1000)
+                        }
+                    }
+                },
+                {
+                    ...sendOptions,
+                    customNodes: mergeMetaNodeAttrs(sendOptions?.customNodes ?? [], {
+                        tag_reason: 'user_update',
+                        appdata: 'member_tag'
+                    })
+                }
+            )
         },
 
         setSubject: async (groupJid, subject) => {

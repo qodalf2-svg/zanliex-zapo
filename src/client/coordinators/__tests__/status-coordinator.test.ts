@@ -137,3 +137,144 @@ test('status coordinator revokeStatus emits a REVOKE protocolMessage for status@
     assert.equal(captured.protocolMessage?.key?.fromMe, true)
     assert.equal(captured.protocolMessage?.key?.remoteJid, 'status@broadcast')
 })
+
+test('status coordinator sendGroupStatus wraps content with audience and mention markers', async () => {
+    const sends: Array<{ to: string; content: unknown; options?: unknown }> = []
+    const coordinator = createStatusCoordinator({
+        appStateMutations: createFakeAppStateMutations(),
+        buildMessageContent: async () => ({ message: {} }),
+        publishStatusMessage: async () => fakePublishResult('unused'),
+        sendMessage: async (to, content, options) => {
+            sends.push({ to, content, options })
+            return fakePublishResult(sends.length === 1 ? 'group-status-1' : 'mention-1')
+        }
+    })
+
+    const result = await coordinator.sendGroupStatus(
+        '120363000000000000@g.us',
+        { type: 'text', text: 'hello group', backgroundArgb: 0xff128c7e },
+        {
+            audience: { type: 'custom-list', name: 'Family', emoji: '🏠' },
+            mentionedUsers: ['5511000000000@s.whatsapp.net', '5511000000000@s.whatsapp.net'],
+            customNodes: [{ tag: 'meta', attrs: { caller: 'kept' } }]
+        }
+    )
+
+    assert.equal(result.id, 'group-status-1')
+    assert.equal(result.mentionFailures, undefined)
+    assert.equal(sends.length, 2)
+    const first = sends[0] as {
+        to: string
+        content: Proto.IMessage
+        options: {
+            customNodes: Array<{
+                tag: string
+                attrs: Record<string, string>
+                content?: Array<{
+                    tag: string
+                    content?: Array<{ tag: string; attrs: Record<string, string> }>
+                }>
+            }>
+        }
+    }
+    assert.equal(first.to, '120363000000000000@g.us')
+    const inner = first.content.groupStatusMessageV2?.message
+    assert.equal(inner?.extendedTextMessage?.text, 'hello group')
+    assert.equal(inner?.extendedTextMessage?.contextInfo?.isGroupStatus, true)
+    assert.equal(
+        inner?.extendedTextMessage?.contextInfo?.statusAudienceMetadata?.listName,
+        'Family'
+    )
+    assert.equal(first.options.customNodes.length, 1)
+    assert.equal(first.options.customNodes[0].tag, 'meta')
+    assert.deepEqual(first.options.customNodes[0].attrs, {
+        caller: 'kept',
+        is_group_status: 'true'
+    })
+    assert.deepEqual(first.options.customNodes[0].content, [
+        {
+            tag: 'mentioned_users',
+            attrs: {},
+            content: [{ tag: 'to', attrs: { jid: '5511000000000@s.whatsapp.net' } }]
+        }
+    ])
+    const mention = sends[1] as { to: string; content: Proto.IMessage }
+    assert.equal(mention.to, '5511000000000@s.whatsapp.net')
+    assert.equal(
+        mention.content.statusMentionMessage?.message?.protocolMessage?.key?.id,
+        'group-status-1'
+    )
+    assert.equal(
+        mention.content.statusMentionMessage?.message?.protocolMessage?.key?.remoteJid,
+        '120363000000000000@g.us'
+    )
+})
+
+test('status coordinator send reports mention failures without failing the status', async () => {
+    const coordinator = createStatusCoordinator({
+        appStateMutations: createFakeAppStateMutations(),
+        buildMessageContent: async () => ({ message: { conversation: 'hi' } }),
+        publishStatusMessage: async (input) => {
+            assert.equal(
+                input.message.extendedTextMessage?.contextInfo?.statusAudienceMetadata
+                    ?.audienceType,
+                proto.ContextInfo.StatusAudienceMetadata.AudienceType.CLOSE_FRIENDS
+            )
+            assert.equal(input.options?.customNodes?.[0]?.tag, 'meta')
+            return fakePublishResult('status-mention-1')
+        },
+        sendMessage: async () => {
+            throw new Error('mention nack')
+        }
+    })
+
+    const result = await coordinator.send({
+        content: 'hi',
+        recipients: ['5511000000000@lid'],
+        audience: { type: 'close-friends' },
+        mentionedUsers: ['120363000000000000@g.us']
+    })
+    assert.equal(result.id, 'status-mention-1')
+    assert.deepEqual(result.mentionFailures, [
+        { jid: '120363000000000000@g.us', error: 'mention nack' }
+    ])
+})
+
+test('status coordinator validates audience and mentioned users before publishing', async () => {
+    let published = false
+    const coordinator = createStatusCoordinator({
+        appStateMutations: createFakeAppStateMutations(),
+        buildMessageContent: async () => ({ message: {} }),
+        publishStatusMessage: async () => {
+            published = true
+            return fakePublishResult('unused')
+        },
+        sendMessage: async () => fakePublishResult('unused')
+    })
+
+    await assert.rejects(
+        coordinator.send({
+            content: 'hi',
+            recipients: ['5511000000000@lid'],
+            audience: { type: 'custom-list', name: ' ', emoji: '🏠' }
+        }),
+        /requires a name and an emoji/
+    )
+    await assert.rejects(
+        coordinator.sendGroupStatus('5511000000000@s.whatsapp.net', { type: 'text', text: 'hi' }),
+        /requires a group jid/
+    )
+    await assert.rejects(
+        coordinator.sendGroupStatus('120363000000000000@g.us', { type: 'text', text: '   ' }),
+        /non-empty text/
+    )
+    await assert.rejects(
+        coordinator.send({
+            content: 'hi',
+            recipients: ['5511000000000@lid'],
+            mentionedUsers: ['status@broadcast']
+        }),
+        /requires user or group jids/
+    )
+    assert.equal(published, false)
+})

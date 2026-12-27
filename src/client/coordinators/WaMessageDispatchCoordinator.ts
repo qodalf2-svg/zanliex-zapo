@@ -952,7 +952,9 @@ export class WaMessageDispatchCoordinator {
                     remoteJid: WA_DEFAULTS.STATUS_BROADCAST_JID,
                     context: 'status'
                 })
-                const customNodes: BinaryNode[] = [buildMetaNode({ status_setting: statusSetting })]
+                const customNodes = mergeMetaNodeAttrs(sendOptions.customNodes ?? [], {
+                    status_setting: statusSetting
+                })
                 if (reportingArtifacts?.node) customNodes.push(reportingArtifacts.node)
                 return {
                     extraParticipants: ackHints,

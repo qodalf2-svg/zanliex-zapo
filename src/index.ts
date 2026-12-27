@@ -273,8 +273,14 @@ export type { WaArgoWire, WaArgoWireField } from '@transport/node/mex/argo-wire'
 export { parseUsyncResultEnvelope } from '@transport/node/builders/usync'
 export type { WaUsyncProtocolError, WaUsyncResultEnvelope } from '@transport/node/builders/usync'
 export type {
+    WaGroupStatusContent,
+    WaGroupStatusTextContent,
+    WaSendGroupStatusOptions,
     WaSendStatusInput,
-    WaStatusCoordinator
+    WaSendStatusResult,
+    WaStatusAudience,
+    WaStatusCoordinator,
+    WaStatusMentionFailure
 } from '@client/coordinators/WaStatusCoordinator'
 export type {
     WaEncryptedMessageInput,

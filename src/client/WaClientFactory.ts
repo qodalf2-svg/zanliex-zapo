@@ -674,9 +674,13 @@ export function buildWaClientDependencies(input: {
     const isHostedPrimary = (): boolean =>
         isMobilePrimary() && isHostedAdvAccount(getCurrentCredentials())
 
+    let messageDispatch!: WaMessageDispatchCoordinator
+
     const groupCoordinator = createGroupCoordinator({
         queryWithContext: runtime.queryWithContext,
-        mexSocket: { query: runtime.query }
+        mexSocket: { query: runtime.query },
+        sendMessage: (to, content, sendOptions) =>
+            messageDispatch.sendMessage(to, content, sendOptions)
     })
 
     const newsletterCoordinator = createNewsletterCoordinator({
@@ -787,8 +791,6 @@ export function buildWaClientDependencies(input: {
             queryWithContext: runtime.queryWithContext
         }
     })
-
-    let messageDispatch!: WaMessageDispatchCoordinator
 
     const appStateSyncKeyProtocol = createAppStateSyncKeyProtocol({
         publishProtocolMessageToDevice: (deviceJid, protocolMessage, opts) =>
@@ -1003,9 +1005,11 @@ export function buildWaClientDependencies(input: {
 
     const statusCoordinator = createStatusCoordinator({
         appStateMutations,
-        buildMessageContent: async (content) =>
-            buildMediaMessageContent(mediaMessageBuildOptions, content),
-        publishStatusMessage: (input) => messageDispatch.publishStatusMessage(input)
+        buildMessageContent: async (content, ctx) =>
+            buildMediaMessageContent(mediaMessageBuildOptions, content, ctx),
+        publishStatusMessage: (input) => messageDispatch.publishStatusMessage(input),
+        sendMessage: (to, content, sendOptions) =>
+            messageDispatch.sendMessage(to, content, sendOptions ?? {})
     })
 
     const broadcastListCoordinator = createBroadcastListCoordinator({
