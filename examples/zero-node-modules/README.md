@@ -5,7 +5,7 @@ A minimal WhatsApp bot powered by a single bundled `lib/zapo.mjs` file — no `n
 ## Requirements
 
 - **Node.js `>= 22.13.0`** (uses built-in `node:sqlite`, `WebSocket`, and `fetch`) or **Bun `>= 1.4.0`**
-- **Optional Rust crypto binary (Linux):** glibc `>= 2.28` for `linux-x64-gnu` / `linux-arm64-gnu`, or musl for `linux-x64-musl` (falls back to pure JS automatically on any other OS, arch, or older glibc)
+- **Optional Rust crypto binary:** glibc `>= 2.28` for `linux-x64-gnu` / `linux-arm64-gnu`, musl for `linux-x64-musl` / `linux-arm64-musl`, or Android Bionic for `android-arm64-bionic` (Termux). Automatically falls back to pure JS on any other OS, arch, or older glibc.
 
 ## Build the Single-File Bundle (Once)
 
@@ -15,14 +15,14 @@ From the repository root:
 npm run build:bundle -- --copy-starter
 ```
 
-Optional Rust crypto accelerator (`packages/native`, ~460 KB `.node` addon) — either download the matching release asset (`zapo-native-linux-x64-gnu.node`, `zapo-native-linux-arm64-gnu.node`, or `zapo-native-linux-x64-musl.node`) into `lib/`, or compile locally:
+Optional Rust crypto accelerator (`packages/native`, ~460 KB `.node` addon) — either download the matching release asset (`zapo-native-linux-x64-gnu.node`, `zapo-native-linux-arm64-gnu.node`, `zapo-native-linux-x64-musl.node`, `zapo-native-linux-arm64-musl.node`, or `zapo-native-android-arm64-bionic.node`) into `lib/`, or compile locally:
 
 ```bash
 cargo build --release --manifest-path packages/native/Cargo.toml
 cp packages/native/target/release/libzapo_native.so examples/zero-node-modules/lib/zapo-native.node
 ```
 
-`index.mjs` detects the host `<platform>-<arch>-<gnu|musl>` target automatically, loads `lib/zapo-native-<target>.node` (or `lib/zapo-native.node`) via `ZAPO_NATIVE_PATH`, and starts optional `lib/media-core-<target>` (or `lib/media-core`). If either binary is missing or incompatible with the host, the bot falls back cleanly to pure JS (`crypto: js`, `media-core: off`).
+`index.mjs` detects the host target (`linux-<arch>-<gnu|musl>` or `android-<arch>-bionic`) automatically, loads `lib/zapo-native-<target>.node` (or `lib/zapo-native.node`) via `ZAPO_NATIVE_PATH`, and starts optional `lib/media-core-<target>` (or `lib/media-core`). If either binary is missing or incompatible with the host, the bot falls back cleanly to pure JS (`crypto: js`, `media-core: off`).
 
 ## Deploy Anywhere Without `node_modules`
 

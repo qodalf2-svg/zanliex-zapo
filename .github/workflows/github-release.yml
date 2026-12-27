@@ -31,9 +31,53 @@ jobs:
                   retention-days: 1
                   if-no-files-found: error
 
+    verify-js-fallback:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        needs:
+            - build-bundle
+        permissions:
+            contents: read
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - platform: linux/amd64
+                      image: node:22-alpine
+                      needs_qemu: false
+                    - platform: linux/arm64
+                      image: node:22-alpine
+                      needs_qemu: true
+
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
+
+            - uses: actions/download-artifact@v4
+              with:
+                  name: zapo-bundle
+                  path: /tmp/zapo-fallback
+
+            - uses: docker/setup-qemu-action@v3
+              if: matrix.needs_qemu
+              with:
+                  platforms: arm64
+
+            - name: verify pure-JS fallback without native addon (${{ matrix.platform }})
+              run: |
+                  cp scripts/smoke-native-addon.mjs /tmp/zapo-fallback/smoke-native-addon.mjs
+                  printf 'not-a-valid-elf-binary' > /tmp/zapo-fallback/wrong-target.node
+                  docker run --rm --platform "${{ matrix.platform }}" \
+                    -v /tmp/zapo-fallback:/work -w /work "${{ matrix.image }}" \
+                    sh -eu -c '
+                      node smoke-native-addon.mjs --bundle-fallback ./zapo.mjs
+                      ZAPO_NATIVE_PATH=/work/wrong-target.node node smoke-native-addon.mjs --bundle-fallback ./zapo.mjs --expect-warning
+                    '
+
     build-native:
         runs-on: ubuntu-latest
-        timeout-minutes: 20
+        timeout-minutes: 25
         permissions:
             contents: read
         strategy:
@@ -43,21 +87,48 @@ jobs:
                     - rust_target: x86_64-unknown-linux-gnu
                       zig_target: x86_64-unknown-linux-gnu.2.28
                       artifact_name: zapo-native-linux-x64-gnu.node
+                      builder: zigbuild
                       rustflags: ''
                       check_glibc: '2.28'
-                      smoke_test: true
+                      smoke_mode: host
+                      smoke_image: ''
+                      smoke_platform: linux/amd64
                     - rust_target: aarch64-unknown-linux-gnu
                       zig_target: aarch64-unknown-linux-gnu.2.28
                       artifact_name: zapo-native-linux-arm64-gnu.node
+                      builder: zigbuild
                       rustflags: ''
                       check_glibc: '2.28'
-                      smoke_test: false
+                      smoke_mode: docker
+                      smoke_image: node:22-bookworm-slim
+                      smoke_platform: linux/arm64
                     - rust_target: x86_64-unknown-linux-musl
                       zig_target: x86_64-unknown-linux-musl
                       artifact_name: zapo-native-linux-x64-musl.node
+                      builder: zigbuild
                       rustflags: '-C target-feature=-crt-static'
                       check_glibc: ''
-                      smoke_test: false
+                      smoke_mode: docker
+                      smoke_image: node:22-alpine
+                      smoke_platform: linux/amd64
+                    - rust_target: aarch64-unknown-linux-musl
+                      zig_target: aarch64-unknown-linux-musl
+                      artifact_name: zapo-native-linux-arm64-musl.node
+                      builder: zigbuild
+                      rustflags: '-C target-feature=-crt-static'
+                      check_glibc: ''
+                      smoke_mode: docker
+                      smoke_image: node:22-alpine
+                      smoke_platform: linux/arm64
+                    - rust_target: aarch64-linux-android
+                      zig_target: ''
+                      artifact_name: zapo-native-android-arm64-bionic.node
+                      builder: napi-android
+                      rustflags: ''
+                      check_glibc: ''
+                      smoke_mode: elf-android
+                      smoke_image: ''
+                      smoke_platform: ''
 
         steps:
             - uses: actions/checkout@v4
@@ -74,19 +145,31 @@ jobs:
                   key: ${{ matrix.artifact_name }}
 
             - uses: mlugg/setup-zig@v2
+              if: matrix.builder == 'zigbuild'
               with:
                   version: 0.13.0
 
             - uses: taiki-e/install-action@v2
+              if: matrix.builder == 'zigbuild'
               with:
                   tool: cargo-zigbuild
 
-            - name: build native addon (${{ matrix.artifact_name }})
+            - uses: ./.github/actions/setup-node
+              if: matrix.builder == 'napi-android'
+
+            - name: build native addon via zigbuild (${{ matrix.artifact_name }})
+              if: matrix.builder == 'zigbuild'
               env:
                   RUSTFLAGS: ${{ matrix.rustflags }}
               run: |
                   cargo zigbuild --release --manifest-path packages/native/Cargo.toml --target "${{ matrix.zig_target }}"
                   cp "packages/native/target/${{ matrix.rust_target }}/release/libzapo_native.so" "${{ matrix.artifact_name }}"
+
+            - name: build android bionic addon (${{ matrix.artifact_name }})
+              if: matrix.builder == 'napi-android'
+              run: |
+                  npm run build:napi -w packages/native -- --target "${{ matrix.rust_target }}"
+                  cp packages/native/zapo-native.android-arm64.node "${{ matrix.artifact_name }}"
 
             - name: verify minimum glibc symbol version
               if: matrix.check_glibc != ''
@@ -98,10 +181,33 @@ jobs:
                     exit 1
                   fi
 
-            - name: smoke test linux-x64-gnu addon
-              if: matrix.smoke_test
+            - uses: docker/setup-qemu-action@v3
+              if: matrix.smoke_mode == 'docker' && matrix.smoke_platform == 'linux/arm64'
+              with:
+                  platforms: arm64
+
+            - name: smoke test native addon on host (${{ matrix.artifact_name }})
+              if: matrix.smoke_mode == 'host'
+              run: node scripts/smoke-native-addon.mjs --addon "${{ matrix.artifact_name }}"
+
+            - name: smoke test native addon in container (${{ matrix.artifact_name }})
+              if: matrix.smoke_mode == 'docker'
               run: |
-                  node -e "const m = require('./${{ matrix.artifact_name }}'); if (typeof m.x25519ScalarMult !== 'function' || typeof m.xeddsaSign !== 'function') process.exit(1); console.log('native smoke ok');"
+                  docker run --rm --platform "${{ matrix.smoke_platform }}" \
+                    -v "$PWD:/work" -w /work "${{ matrix.smoke_image }}" \
+                    node scripts/smoke-native-addon.mjs --addon "${{ matrix.artifact_name }}"
+
+            - name: verify android bionic ELF and N-API symbols (${{ matrix.artifact_name }})
+              if: matrix.smoke_mode == 'elf-android'
+              run: |
+                  readelf -h "${{ matrix.artifact_name }}" | grep -q 'AArch64'
+                  readelf -d "${{ matrix.artifact_name }}" | grep -q 'libc.so'
+                  if readelf -d "${{ matrix.artifact_name }}" | grep -qE 'libc\.so\.6|GLIBC'; then
+                    echo "unexpected glibc dependency in android bionic binary"
+                    exit 1
+                  fi
+                  readelf --dyn-syms --wide "${{ matrix.artifact_name }}" | grep -q 'napi_register_module_v1'
+                  echo "[smoke] android bionic ELF + N-API symbols OK: ${{ matrix.artifact_name }}"
 
             - uses: actions/upload-artifact@v4
               with:
@@ -115,6 +221,7 @@ jobs:
         timeout-minutes: 10
         needs:
             - build-bundle
+            - verify-js-fallback
             - build-native
         permissions:
             contents: write

@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { promisify } from 'node:util'
 
 import { isBackendAbsence } from '@crypto/nativeBackend'
+
+const execFileAsync = promisify(execFile)
 
 function moduleNotFound(message: string): Error {
     return Object.assign(new Error(message), { code: 'MODULE_NOT_FOUND' })
@@ -70,4 +77,77 @@ test('present-but-broken backends are never classified as absence', () => {
     assert.equal(isBackendAbsence('napi', new Error('dlopen failed: invalid ELF header')), false)
     assert.equal(isBackendAbsence('napi', null), false)
     assert.equal(isBackendAbsence('napi', 'not an error'), false)
+})
+
+test('pure-JS fallback runs X25519 and XEdDSA when native backend is disabled', async () => {
+    const script = `
+        import assert from 'node:assert/strict'
+        import { getNativeCryptoBackendKind, resolveNativeCryptoBackend } from './src/crypto/nativeBackend.ts'
+        import { X25519 } from './src/crypto/curves/X25519.ts'
+        import { xeddsaSign, xeddsaVerify } from './src/crypto/core/xeddsa.ts'
+
+        assert.equal(getNativeCryptoBackendKind(), 'js')
+        assert.equal(resolveNativeCryptoBackend(), null)
+
+        const alice = await X25519.generateKeyPair()
+        const bob = await X25519.generateKeyPair()
+        const sharedA = await X25519.scalarMult(alice.privKey, bob.pubKey)
+        const sharedB = await X25519.scalarMult(bob.privKey, alice.pubKey)
+        assert.deepEqual(Buffer.from(sharedA), Buffer.from(sharedB))
+
+        const msg = Buffer.from('pure-js-fallback-check')
+        const sig = await xeddsaSign(alice.privKey, msg)
+        assert.equal(await xeddsaVerify(alice.pubKey, msg, sig), true)
+    `
+    const { stderr } = await execFileAsync(
+        process.execPath,
+        ['--import', 'tsx', '--input-type=module', '-e', script],
+        {
+            cwd: process.cwd(),
+            env: {
+                ...process.env,
+                ZAPO_NATIVE_BACKEND: 'js',
+                ZAPO_NATIVE_PATH: ''
+            }
+        }
+    )
+    assert.equal(stderr.includes('ZAPO_NATIVE_LOAD_FAILED'), false)
+})
+
+test('incompatible ZAPO_NATIVE_PATH warns without crashing crypto fallback', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'zapo-bad-native-'))
+    try {
+        const badAddon = join(dir, 'incompatible-target.node')
+        await writeFile(badAddon, 'not-a-valid-elf-binary')
+        const script = `
+            import assert from 'node:assert/strict'
+            import { resolveNativeCryptoBackend } from './src/crypto/nativeBackend.ts'
+            import { X25519 } from './src/crypto/curves/X25519.ts'
+
+            const warnings = []
+            process.on('warning', (w) => warnings.push(w))
+            resolveNativeCryptoBackend()
+            assert.ok(warnings.some((w) => w.code === 'ZAPO_NATIVE_LOAD_FAILED'))
+
+            const a = await X25519.generateKeyPair()
+            const b = await X25519.generateKeyPair()
+            const s1 = await X25519.scalarMult(a.privKey, b.pubKey)
+            const s2 = await X25519.scalarMult(b.privKey, a.pubKey)
+            assert.deepEqual(Buffer.from(s1), Buffer.from(s2))
+        `
+        await execFileAsync(
+            process.execPath,
+            ['--import', 'tsx', '--input-type=module', '-e', script],
+            {
+                cwd: process.cwd(),
+                env: {
+                    ...process.env,
+                    ZAPO_NATIVE_BACKEND: 'auto',
+                    ZAPO_NATIVE_PATH: badAddon
+                }
+            }
+        )
+    } finally {
+        await rm(dir, { recursive: true, force: true })
+    }
 })

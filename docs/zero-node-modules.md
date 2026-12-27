@@ -26,36 +26,45 @@ node scripts/build-bundle.mjs --out /path/to/my-bot/lib/zapo.mjs
 
 ## Hybrid Rust Acceleration (Still 0 `node_modules`)
 
-Compiled Rust N-API binaries are architecture- and libc-specific. Each tagged GitHub Release publishes the universal bundle alongside labeled Linux binaries and `SHA256SUMS.txt`:
+Compiled Rust N-API binaries are architecture- and libc-specific. Each tagged GitHub Release publishes the universal bundle alongside labeled native binaries and `SHA256SUMS.txt`:
 
 - `zapo.mjs` — universal pure-JS ESM bundle (runs on any OS, CPU architecture, and libc)
-- `zapo-native-linux-x64-gnu.node` — Linux x86_64 glibc (**minimum glibc `2.28`**: Debian 10+, Ubuntu 20.04+, RHEL/Rocky/Alma 8+, standard Pterodactyl Debian/Ubuntu panels)
-- `zapo-native-linux-arm64-gnu.node` — Linux ARM64 glibc (**minimum glibc `2.28`**: ARM64 VPS, Oracle Cloud Ampere, 64-bit Raspberry Pi OS)
-- `zapo-native-linux-x64-musl.node` — Linux x86_64 musl (Alpine Linux and musl-based containers)
+- `zapo-native-linux-x64-gnu.node` — Linux x86_64 glibc (**minimum glibc `2.28`**: Debian 10+, Ubuntu 20.04+, RHEL/Rocky/Alma 8+, standard Pterodactyl Debian/Ubuntu panels; host Node 22 crypto smoke-tested in release CI)
+- `zapo-native-linux-arm64-gnu.node` — Linux ARM64 glibc (**minimum glibc `2.28`**: ARM64 VPS, Oracle Cloud Ampere, 64-bit Raspberry Pi OS; QEMU `linux/arm64` Debian Node 22 crypto smoke-tested in release CI)
+- `zapo-native-linux-x64-musl.node` — Linux x86_64 musl (Alpine Linux and musl-based containers; `node:22-alpine` crypto smoke-tested in release CI)
+- `zapo-native-linux-arm64-musl.node` — Linux ARM64 musl (ARM64 Alpine Linux and musl containers; QEMU `linux/arm64` `node:22-alpine` crypto smoke-tested in release CI)
+- `zapo-native-android-arm64-bionic.node` — Android ARM64 Bionic / Termux (cross-compiled with Android NDK + verified AArch64 Bionic ELF & `napi_register_module_v1` export in release CI; falls back cleanly to pure JS if Termux's Node ABI differs)
 
 Check your host architecture and libc before selecting a binary:
 
 ```bash
-node -e "const r = process.report.getReport().header; console.log(process.platform, process.arch, r.glibcVersionRuntime ? 'gnu glibc ' + r.glibcVersionRuntime : 'musl')"
+node -e "const r = process.report.getReport().header; const libc = process.platform === 'android' ? 'bionic' : (r.glibcVersionRuntime ? 'gnu glibc ' + r.glibcVersionRuntime : 'musl'); console.log(process.platform, process.arch, libc)"
 ```
 
-Place the matching file inside `lib/` (for example `lib/zapo-native-linux-x64-gnu.node` or `lib/zapo-native.node`). The starter `examples/zero-node-modules/index.mjs` detects `linux-<arch>-<gnu|musl>` automatically and wires `ZAPO_NATIVE_PATH`.
+Place the matching file inside `lib/` (for example `lib/zapo-native-linux-x64-gnu.node`, `lib/zapo-native-android-arm64-bionic.node`, or `lib/zapo-native.node`). The starter `examples/zero-node-modules/index.mjs` detects `linux-<arch>-<gnu|musl>` and `android-<arch>-bionic` automatically and wires `ZAPO_NATIVE_PATH`.
 
 To compile from source on your own host instead:
 
 ```bash
+# Linux (glibc or musl)
 cargo build --release --manifest-path packages/native/Cargo.toml
 cp packages/native/target/release/libzapo_native.so /path/to/bot/lib/zapo-native.node
+
+# Termux (Android ARM64 Bionic)
+pkg install rust clang lld
+ANDROID_NDK_LATEST_HOME=$PREFIX cargo build --release --manifest-path packages/native/Cargo.toml --target aarch64-linux-android
+cp packages/native/target/aarch64-linux-android/release/libzapo_native.so /path/to/bot/lib/zapo-native-android-arm64-bionic.node
 ```
 
-## Automatic JavaScript Fallback
+## Automatic JavaScript Fallback (Tested in CI)
 
 Native Rust binaries are strictly optional accelerators, never hard dependencies:
 
 - If no `.node` binary is present, `zanliex-zapo` silently runs on the built-in pure-JS and `node:crypto` implementation (`crypto: js`).
-- If a binary does not match the host CPU architecture, libc (`gnu` vs `musl`), or requires a newer glibc than installed (`< 2.28`), `zanliex-zapo` emits a `ZAPO_NATIVE_LOAD_FAILED` process warning and transparently falls back to pure JavaScript without crashing.
+- If a binary does not match the host CPU architecture, libc (`gnu` vs `musl` vs Android `bionic`), or requires a newer glibc than installed (`< 2.28`), `zanliex-zapo` emits a `ZAPO_NATIVE_LOAD_FAILED` process warning and transparently falls back to pure JavaScript without crashing.
 - Set `ZAPO_NATIVE_BACKEND=js` to force the pure-JS crypto path at any time.
 - If an optional `lib/media-core-<target>` (or `lib/media-core`) binary is missing or incompatible with the host, the starter bot safely skips it (`media-core: off`) and continues running normally.
+- CI (`test-bundle-fallback`) and release CI (`verify-js-fallback`) verify `zapo.mjs` on targets without any native binary (`node:22-alpine` on `amd64` and `arm64`, zero `node_modules`) in both silent-absence mode and incompatible-`ZAPO_NATIVE_PATH` warning mode.
 
 ## Low-RAM Panel Tuning (~50-60 MB RSS)
 

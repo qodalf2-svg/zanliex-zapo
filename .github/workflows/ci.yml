@@ -244,6 +244,29 @@ jobs:
             - run: npx turbo run build --filter=@zapo-js/wam
             - run: npm test -w packages/wam
 
+    test-bundle-fallback:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        needs: build-core
+
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  persist-credentials: false
+            - uses: ./.github/actions/setup-node
+            - run: npm run build:bundle
+            - name: test zero-node_modules JS fallback on musl without native binary
+              run: |
+                  mkdir -p /tmp/zapo-fallback
+                  cp dist/bundle/zapo.mjs /tmp/zapo-fallback/zapo.mjs
+                  cp scripts/smoke-native-addon.mjs /tmp/zapo-fallback/smoke-native-addon.mjs
+                  printf 'not-a-valid-elf-binary' > /tmp/zapo-fallback/wrong-target.node
+                  docker run --rm -v /tmp/zapo-fallback:/work -w /work node:22-alpine \
+                    sh -eu -c '
+                      node smoke-native-addon.mjs --bundle-fallback ./zapo.mjs
+                      ZAPO_NATIVE_PATH=/work/wrong-target.node node smoke-native-addon.mjs --bundle-fallback ./zapo.mjs --expect-warning
+                    '
+
     test-native:
         runs-on: ubuntu-latest
         timeout-minutes: 20
@@ -452,6 +475,7 @@ jobs:
             - test-voip
             - test-voip-media
             - test-wam
+            - test-bundle-fallback
             - test-native
             - test-mysql
             - test-postgres

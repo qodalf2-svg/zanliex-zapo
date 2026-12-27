@@ -7,6 +7,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 function detectNativeTarget() {
+    if (process.platform === 'android') {
+        return `android-${process.arch}-bionic`
+    }
     if (process.platform !== 'linux') {
         return `${process.platform}-${process.arch}`
     }
@@ -23,17 +26,23 @@ function configureNativeRustAddon(target) {
     if (process.env.ZAPO_NATIVE_PATH) {
         return
     }
-    const targetFile = `zapo-native-${target}.node`
-    const candidates = [
-        path.join(__dirname, 'lib', targetFile),
-        path.join(__dirname, 'lib', 'zapo-native.node'),
-        path.resolve(__dirname, '..', '..', 'dist', 'bundle', targetFile),
-        path.resolve(__dirname, '..', '..', 'dist', 'bundle', 'zapo-native.node')
+    const fileNames = [`zapo-native-${target}.node`]
+    if (process.platform === 'android') {
+        fileNames.push(`zapo-native-android-${process.arch}.node`)
+    }
+    fileNames.push('zapo-native.node')
+
+    const dirs = [
+        path.join(__dirname, 'lib'),
+        path.resolve(__dirname, '..', '..', 'dist', 'bundle')
     ]
-    for (const candidate of candidates) {
-        if (existsSync(candidate)) {
-            process.env.ZAPO_NATIVE_PATH = candidate
-            return
+    for (const dir of dirs) {
+        for (const fileName of fileNames) {
+            const candidate = path.join(dir, fileName)
+            if (existsSync(candidate)) {
+                process.env.ZAPO_NATIVE_PATH = candidate
+                return
+            }
         }
     }
 }
