@@ -721,7 +721,7 @@ class WaClientImpl extends EventEmitter {
         return attachAutoReconnect(this, options)
     }
 
-    /** Creates an anti-ban outbound send queue with per-chat/global rate limits and optional typing. */
+    /** Creates a paced outbound send queue with rate limits, jitter, and optional typing. */
     public createSendQueue(options?: WaSendQueueOptions): WaSendQueue {
         return createSendQueue(this, options)
     }

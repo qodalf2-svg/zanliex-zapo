@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
     computeTypingDurationMs,
     createSendQueue,
+    WaSendQueueError,
     type WaSendQueueClientLike
 } from '@client/messaging/send-queue'
 import type { WaSendMessageOptions } from '@client/types'
@@ -186,10 +187,10 @@ test('createSendQueue supports high priority, maxQueueSize, clear, and enqueue',
         { priority: 'high' }
     )
 
-    // Queue now holds 2 pending items (p2, p3); next item must reject
+    // Queue now holds 2 pending items (p2, p3); next item must reject with SEND_QUEUE_FULL
     await assert.rejects(
         () => queue.send('628444@s.whatsapp.net', 'overflow'),
-        /send queue is full/
+        (err: unknown) => err instanceof WaSendQueueError && err.code === 'SEND_QUEUE_FULL'
     )
     assert.equal(queue.stats().droppedCount, 1)
 
@@ -208,7 +209,62 @@ test('createSendQueue supports high priority, maxQueueSize, clear, and enqueue',
     })
     const pendingTask = queue.send('628222@s.whatsapp.net', 'will be cancelled')
     assert.equal(queue.clear('shutting down'), 1)
-    await assert.rejects(() => pendingTask, /shutting down/)
+    await assert.rejects(
+        () => pendingTask,
+        (err: unknown) => err instanceof WaSendQueueError && err.code === 'SEND_QUEUE_CLEARED'
+    )
     releaseBlocker()
     assert.equal(await activeTask, 'done')
+})
+
+test('createSendQueue drop-oldest evicts oldest normal item for high priority', async () => {
+    const h = createFakeQueueHarness(1_000)
+    const order: string[] = []
+    let releaseFirst!: () => void
+    const firstGate = new Promise<void>((resolve) => {
+        releaseFirst = resolve
+    })
+
+    const queue = createSendQueue(h.client, {
+        minGlobalDelayMs: 0,
+        minPerChatDelayMs: 0,
+        maxPerMinute: 0,
+        jitterMs: 0,
+        maxQueueSize: 2,
+        overflowPolicy: 'drop-oldest',
+        now: h.now,
+        sleep: h.sleep
+    })
+
+    const p1 = queue.enqueue('628111@s.whatsapp.net', async () => {
+        await firstGate
+        order.push('active')
+        return 'active'
+    })
+    const p2 = queue.enqueue('628222@s.whatsapp.net', async () => {
+        order.push('oldest-normal')
+        return 'oldest-normal'
+    })
+    const p3 = queue.enqueue('628333@s.whatsapp.net', async () => {
+        order.push('second-normal')
+        return 'second-normal'
+    })
+    const p4 = queue.enqueue(
+        '628444@s.whatsapp.net',
+        async () => {
+            order.push('urgent')
+            return 'urgent'
+        },
+        { priority: 'high' }
+    )
+
+    await assert.rejects(
+        () => p2,
+        (err: unknown) => err instanceof WaSendQueueError && err.code === 'SEND_QUEUE_EVICTED'
+    )
+    assert.equal(queue.stats().droppedCount, 1)
+
+    releaseFirst()
+    assert.deepEqual(await Promise.all([p1, p3, p4]), ['active', 'second-normal', 'urgent'])
+    assert.deepEqual(order, ['active', 'urgent', 'second-normal'])
 })

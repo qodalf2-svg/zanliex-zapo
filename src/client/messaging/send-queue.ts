@@ -27,12 +27,27 @@ export interface WaSendQueueTypingOptions {
     readonly sendPaused?: boolean
 }
 
+export type WaSendQueueOverflowPolicy = 'reject' | 'drop-oldest'
+
+export type WaSendQueueErrorCode = 'SEND_QUEUE_FULL' | 'SEND_QUEUE_EVICTED' | 'SEND_QUEUE_CLEARED'
+
+export class WaSendQueueError extends Error {
+    public readonly code: WaSendQueueErrorCode
+
+    public constructor(code: WaSendQueueErrorCode, message: string) {
+        super(message)
+        this.name = 'WaSendQueueError'
+        this.code = code
+    }
+}
+
 export interface WaSendQueueOptions {
     readonly minGlobalDelayMs?: number
     readonly minPerChatDelayMs?: number
     readonly maxPerMinute?: number
     readonly jitterMs?: number
     readonly maxQueueSize?: number
+    readonly overflowPolicy?: WaSendQueueOverflowPolicy
     readonly typing?: boolean | WaSendQueueTypingOptions
     readonly now?: () => number
     readonly sleep?: (ms: number) => Promise<void>
@@ -205,6 +220,7 @@ export function createSendQueue(
     const maxPerMinute = Math.max(0, options.maxPerMinute ?? DEFAULT_MAX_PER_MINUTE)
     const jitterMs = Math.max(0, options.jitterMs ?? DEFAULT_JITTER_MS)
     const maxQueueSize = Math.max(1, options.maxQueueSize ?? DEFAULT_MAX_QUEUE_SIZE)
+    const overflowPolicy: WaSendQueueOverflowPolicy = options.overflowPolicy ?? 'reject'
     const now = options.now ?? (() => Date.now())
     const sleep = options.sleep ?? defaultSleep
     const random = options.random ?? Math.random
@@ -321,14 +337,58 @@ export function createSendQueue(
         task: () => Promise<T>,
         enqueueOptions: WaEnqueueOptions = {}
     ): Promise<T> => {
+        const priority = enqueueOptions.priority ?? 'normal'
+        const bypassRateLimit = enqueueOptions.bypassRateLimit === true
+
         if (queue.length >= maxQueueSize) {
-            droppedCount += 1
-            return Promise.reject(new Error(`send queue is full (maxQueueSize=${maxQueueSize})`))
+            if (overflowPolicy === 'drop-oldest') {
+                const evictIdx =
+                    priority === 'high'
+                        ? queue.findIndex((entry) => entry.priority !== 'high')
+                        : 0
+                if (evictIdx === -1) {
+                    const evicted = queue.shift()
+                    if (evicted) {
+                        droppedCount += 1
+                        evicted.reject(
+                            new WaSendQueueError(
+                                'SEND_QUEUE_EVICTED',
+                                `evicted oldest queued send (maxQueueSize=${maxQueueSize})`
+                            )
+                        )
+                    }
+                } else if (priority === 'normal' && queue[evictIdx]?.priority === 'high') {
+                    droppedCount += 1
+                    return Promise.reject(
+                        new WaSendQueueError(
+                            'SEND_QUEUE_FULL',
+                            `send queue full of high-priority items (maxQueueSize=${maxQueueSize})`
+                        )
+                    )
+                } else {
+                    const [evicted] = queue.splice(evictIdx, 1)
+                    if (evicted) {
+                        droppedCount += 1
+                        evicted.reject(
+                            new WaSendQueueError(
+                                'SEND_QUEUE_EVICTED',
+                                `evicted oldest queued send (maxQueueSize=${maxQueueSize})`
+                            )
+                        )
+                    }
+                }
+            } else {
+                droppedCount += 1
+                return Promise.reject(
+                    new WaSendQueueError(
+                        'SEND_QUEUE_FULL',
+                        `send queue is full (maxQueueSize=${maxQueueSize})`
+                    )
+                )
+            }
         }
 
         const normalizedChat = normalizeRecipientJid(chatJid)
-        const priority = enqueueOptions.priority ?? 'normal'
-        const bypassRateLimit = enqueueOptions.bypassRateLimit === true
 
         return new Promise<T>((resolve, reject) => {
             const item: QueuedTask = {
@@ -400,7 +460,7 @@ export function createSendQueue(
             const count = queue.length
             while (queue.length > 0) {
                 const item = queue.shift()
-                item?.reject(new Error(reason))
+                item?.reject(new WaSendQueueError('SEND_QUEUE_CLEARED', reason))
             }
             return count
         },

@@ -672,11 +672,14 @@ export {
 export {
     computeTypingDurationMs,
     createSendQueue,
+    WaSendQueueError,
     type WaEnqueueOptions,
     type WaQueuedSendOptions,
     type WaSendQueue,
     type WaSendQueueClientLike,
+    type WaSendQueueErrorCode,
     type WaSendQueueOptions,
+    type WaSendQueueOverflowPolicy,
     type WaSendQueueStats,
     type WaSendQueueTypingOptions
 } from '@client/messaging/send-queue'
