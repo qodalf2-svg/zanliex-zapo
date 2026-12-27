@@ -698,6 +698,14 @@ export {
     type WaReconnectScheduledEvent
 } from '@client/connection/auto-reconnect'
 export {
+    attachAntiCall,
+    buildCallRejectNode,
+    type WaAntiCallClientLike,
+    type WaAntiCallController,
+    type WaAntiCallOptions,
+    type WaAntiCallRejectedEvent
+} from '@client/connection/anti-call'
+export {
     createAntiDeleteCache,
     extractRevokedMessageKey,
     type WaAntiDeleteAttachableClient,
