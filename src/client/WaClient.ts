@@ -7,7 +7,11 @@ import type { WaBotCoordinator } from '@client/coordinators/WaBotCoordinator'
 import type { WaBroadcastListCoordinator } from '@client/coordinators/WaBroadcastListCoordinator'
 import type { WaBusinessCoordinator } from '@client/coordinators/WaBusinessCoordinator'
 import type { WaEmailCoordinator } from '@client/coordinators/WaEmailCoordinator'
-import type { WaGroupCoordinator } from '@client/coordinators/WaGroupCoordinator'
+import type {
+    WaGroupCoordinator,
+    WaGroupMetadata,
+    WaSendHidetagOptions
+} from '@client/coordinators/WaGroupCoordinator'
 import type { WaLowLevelCoordinator } from '@client/coordinators/WaLowLevelCoordinator'
 import type { WaMessageCoordinator } from '@client/coordinators/WaMessageCoordinator'
 import type { WaMobileCoordinator } from '@client/coordinators/WaMobileCoordinator'
@@ -53,6 +57,7 @@ import { ConsoleLogger } from '@infra/log/ConsoleLogger'
 import type { Logger } from '@infra/log/types'
 import type { WaMediaTransferClient } from '@media/transfer/WaMediaTransferClient'
 import { unwrapMessage } from '@message/encode/content'
+import type { WaMessagePublishResult, WaSendMessageContent } from '@message/types'
 import { proto, type Proto } from '@proto'
 import { WA_DEFAULTS, WA_MESSAGE_TYPES } from '@protocol/constants'
 import { normalizeDeviceJid } from '@protocol/jid'
@@ -690,6 +695,15 @@ class WaClientImpl extends EventEmitter {
         options?: WaResolveLidPnOptions
     ): Promise<string | null> {
         return this.deps.lidPnResolver.resolveLid(target, options)
+    }
+
+    /** Sends a group hidetag message mentioning group participants cleanly in one call. */
+    public sendHidetag(
+        groupJidOrMetadata: string | WaGroupMetadata,
+        content: string | WaSendMessageContent,
+        options?: WaSendHidetagOptions
+    ): Promise<WaMessagePublishResult> {
+        return this.deps.groupCoordinator.sendHidetag(groupJidOrMetadata, content, options)
     }
 
     /** Auth client: pairing, credentials, registration state. */

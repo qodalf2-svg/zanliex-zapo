@@ -1,13 +1,16 @@
 import type { WaAuthCredentials } from '@auth/types'
 import { parseParticipants as parseGroupEventParticipants } from '@client/events/group'
 import {
+    extractPhoneNumber,
     findGroupParticipant,
     getGroupAdmins,
     getGroupAdminStatus,
+    normalizeUserJidInput,
     type WaFindParticipantOptions,
     type WaGroupAdminStatus,
     type WaLidPnPair,
     type WaLidPnResolver,
+    type WaOwnIdentityInput,
     type WaUserJidTarget
 } from '@client/messaging/lid-pn'
 import type { WaSendMessageOptions } from '@client/types'
@@ -16,7 +19,7 @@ import type { WaMexOperationResponses } from '@mex'
 import { proto } from '@proto'
 import { WA_DEFAULTS } from '@protocol/defaults'
 import { WA_GROUP_PARTICIPANT_TYPES, type WaGroupSetting } from '@protocol/group'
-import { isGroupJid, normalizeRecipientJid, parseJidFull } from '@protocol/jid'
+import { isGroupJid, normalizeRecipientJid, parseJidFull, toUserJid } from '@protocol/jid'
 import { WA_ADDRESSING_MODES } from '@protocol/message'
 import { WA_IQ_TYPES, WA_NODE_TAGS, WA_XMLNS } from '@protocol/nodes'
 import { WA_GROUP_NOTIFICATION_TAGS } from '@protocol/notification'
@@ -249,6 +252,96 @@ export interface WaParticipantActionResult {
      * tags that hint at how to recover.
      */
     readonly raw: BinaryNode
+}
+
+export interface WaCollectGroupMentionOptions {
+    readonly adminsOnly?: boolean
+    readonly exclude?: readonly string[]
+    readonly excludeSelf?: boolean
+    readonly selfIdentity?: WaOwnIdentityInput | null
+    readonly preferPn?: boolean
+    readonly extraMentions?: readonly string[]
+}
+
+export interface WaSendHidetagOptions extends WaSendMessageOptions {
+    readonly adminsOnly?: boolean
+    readonly exclude?: readonly string[]
+    readonly excludeSelf?: boolean
+    readonly preferPn?: boolean
+}
+
+export function collectGroupMentionJids(
+    metadata: WaGroupMetadata,
+    options: WaCollectGroupMentionOptions = {}
+): readonly string[] {
+    const excluded = new Set<string>()
+    const addExclusion = (raw: string | null | undefined): void => {
+        if (!raw) return
+        const trimmed = raw.trim()
+        if (!trimmed) return
+        excluded.add(trimmed.toLowerCase())
+        const normalized = normalizeUserJidInput(trimmed)
+        if (normalized.jid) {
+            excluded.add(normalized.jid.toLowerCase())
+        }
+        if (normalized.phoneNumber) {
+            excluded.add(normalized.phoneNumber)
+        }
+    }
+
+    for (const item of options.exclude ?? []) {
+        addExclusion(item)
+    }
+
+    if (options.excludeSelf && options.selfIdentity) {
+        addExclusion(options.selfIdentity.meJid)
+        addExclusion(options.selfIdentity.meLid)
+    }
+
+    const isParticipantExcluded = (participant: WaGroupParticipant): boolean => {
+        if (excluded.size === 0) return false
+        const candidates = [participant.jid, participant.lid, participant.phoneNumber]
+        for (const candidate of candidates) {
+            if (!candidate) continue
+            const normalized = toUserJid(candidate).toLowerCase()
+            if (excluded.has(normalized) || excluded.has(candidate.toLowerCase())) {
+                return true
+            }
+            const phone = extractPhoneNumber(candidate)
+            if (phone && excluded.has(phone)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    const mentions: string[] = []
+    const seen = new Set<string>()
+    const pushUnique = (raw: string | null | undefined): void => {
+        if (!raw) return
+        const normalized = toUserJid(raw.trim())
+        if (!normalized || seen.has(normalized)) return
+        seen.add(normalized)
+        mentions.push(normalized)
+    }
+
+    for (const participant of metadata.participants) {
+        if (options.adminsOnly && !participant.isAdmin) {
+            continue
+        }
+        if (isParticipantExcluded(participant)) {
+            continue
+        }
+        const preferred =
+            options.preferPn && participant.phoneNumber ? participant.phoneNumber : participant.jid
+        pushUnique(preferred)
+    }
+
+    for (const extra of options.extraMentions ?? []) {
+        pushUnique(extra)
+    }
+
+    return mentions
 }
 
 interface WaGroupCoordinatorOptions {
@@ -545,6 +638,11 @@ export interface WaGroupCoordinator {
         target?: WaUserJidTarget,
         options?: WaFindParticipantOptions
     ) => Promise<WaGroupAdminStatus>
+    readonly sendHidetag: (
+        groupJidOrMetadata: string | WaGroupMetadata,
+        content: string | WaSendMessageContent,
+        options?: WaSendHidetagOptions
+    ) => Promise<WaMessagePublishResult>
 }
 
 type WaGroupParticipantChangeAction = 'add' | 'remove' | 'promote' | 'demote'
@@ -1502,6 +1600,44 @@ export function createGroupCoordinator(options: WaGroupCoordinatorOptions): WaGr
         isBotAdmin: async (groupJidOrMetadata) =>
             (await getAdminStatusImpl(groupJidOrMetadata)).isBotAdmin,
 
-        getAdminStatus: getAdminStatusImpl
+        getAdminStatus: getAdminStatusImpl,
+
+        sendHidetag: async (groupJidOrMetadata, content, hidetagOptions = {}) => {
+            if (!options.sendMessage) {
+                throw new Error('sendHidetag requires a message sender')
+            }
+            const targetGroupJid =
+                typeof groupJidOrMetadata === 'string'
+                    ? normalizeRecipientJid(groupJidOrMetadata)
+                    : normalizeRecipientJid(groupJidOrMetadata.jid)
+            if (!isGroupJid(targetGroupJid)) {
+                throw new Error(`sendHidetag requires a group jid: ${targetGroupJid}`)
+            }
+            const metadata = await loadMetadata(
+                typeof groupJidOrMetadata === 'string' ? targetGroupJid : groupJidOrMetadata
+            )
+            const {
+                adminsOnly,
+                exclude,
+                excludeSelf,
+                preferPn,
+                mentions: extraMentions,
+                ...sendOptions
+            } = hidetagOptions
+            const mentions = collectGroupMentionJids(metadata, {
+                adminsOnly,
+                exclude,
+                excludeSelf,
+                selfIdentity: getCurrentCredentials?.() ?? null,
+                preferPn,
+                extraMentions
+            })
+            const normalizedContent: WaSendMessageContent =
+                typeof content === 'string' ? { type: 'text', text: content } : content
+            return options.sendMessage(targetGroupJid, normalizedContent, {
+                ...sendOptions,
+                mentions
+            })
+        }
     }
 }

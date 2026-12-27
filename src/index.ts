@@ -165,7 +165,9 @@ export type {
     WaEmailStatus,
     WaEmailVerifyCodeResult
 } from '@client/coordinators/WaEmailCoordinator'
+export { collectGroupMentionJids } from '@client/coordinators/WaGroupCoordinator'
 export type {
+    WaCollectGroupMentionOptions,
     WaCommunityCreateOptions,
     WaCommunitySubGroup,
     WaCommunitySubGroupResult,
@@ -177,6 +179,7 @@ export type {
     WaGroupParticipant,
     WaLinkSubGroupsResult,
     WaMembershipRequest,
+    WaSendHidetagOptions,
     WaUnlinkSubGroupsResult
 } from '@client/coordinators/WaGroupCoordinator'
 export type {
@@ -650,3 +653,30 @@ export {
     resolveNativeCryptoBackend,
     type NativeCryptoModule
 } from '@crypto/nativeBackend'
+export {
+    createPollVoteTracker,
+    extractPollCreation,
+    hashPollOptionName,
+    parsePollVote,
+    type WaExtractedPollCreation,
+    type WaParsedPollVote,
+    type WaPollCreationVersion,
+    type WaPollOptionsSource,
+    type WaPollOptionTally,
+    type WaPollTally,
+    type WaPollVoteAddonEventLike,
+    type WaPollVoteRecordResult,
+    type WaPollVoteTracker,
+    type WaPollVoteTrackerOptions
+} from '@message/kinds/poll'
+export {
+    createAntiDeleteCache,
+    extractRevokedMessageKey,
+    type WaAntiDeleteAttachableClient,
+    type WaAntiDeleteCache,
+    type WaAntiDeleteCacheOptions,
+    type WaCachedAntiDeleteEntry,
+    type WaDetectedDeleteEvent,
+    type WaProtocolMessageEventLike,
+    type WaRevokedMessageRef
+} from '@message/kinds/anti-delete'
