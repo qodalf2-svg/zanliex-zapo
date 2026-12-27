@@ -785,3 +785,19 @@ export {
     normalizePairingPhoneNumber,
     type WaRequestPairingCodeOptions
 } from '@auth/pairing/WaPairingFlow'
+export {
+    createCommandRouter,
+    DEFAULT_COMMAND_COOLDOWN_MAX_ENTRIES,
+    type WaCommandContext,
+    type WaCommandCooldownScope,
+    type WaCommandDefinition,
+    type WaCommandDeniedContext,
+    type WaCommandDeniedReason,
+    type WaCommandDispatchResult,
+    type WaCommandHandler,
+    type WaCommandMiddleware,
+    type WaCommandRouter,
+    type WaCommandRouterClientLike,
+    type WaCommandRouterOptions,
+    type WaCommandUnknownContext
+} from '@client/messaging/command-router'
