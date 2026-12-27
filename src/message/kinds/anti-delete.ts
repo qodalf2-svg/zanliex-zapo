@@ -1,15 +1,12 @@
 import {
     parseMessage,
     type WaIncomingMessageLike,
-    type WaMessageKeyLike,
     type WaParsedMessage,
     type WaSerializeMessageOptions
 } from '@message/kinds/serializer'
 import { proto, type Proto } from '@proto'
 
-export interface WaProtocolMessageEventLike<T extends WaMessageKeyLike = WaMessageKeyLike>
-    extends WaIncomingMessageLike {
-    readonly key: T
+export interface WaProtocolMessageEventLike extends WaIncomingMessageLike {
     readonly protocolMessage: Proto.Message.IProtocolMessage
 }
 

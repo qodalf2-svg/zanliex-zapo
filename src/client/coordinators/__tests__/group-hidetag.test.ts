@@ -158,7 +158,11 @@ test('group.sendHidetag sends text/media hidetags and reuses cached metadata', a
     )
     assert.equal(queryCount, 1)
     assert.equal(sent.length, 2)
-    assert.equal('type' in sent[1].content ? sent[1].content.type : null, 'image')
+    const mediaContent = sent[1].content
+    assert.equal(
+        typeof mediaContent === 'object' && 'type' in mediaContent ? mediaContent.type : null,
+        'image'
+    )
     assert.deepEqual(sent[1].options.mentions, ['300000000000002@lid'])
     assert.equal(sent[1].options.expirationSeconds, 86_400)
 
