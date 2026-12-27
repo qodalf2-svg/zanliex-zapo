@@ -6,12 +6,28 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
-function configureNativeRustAddon() {
+function detectNativeTarget() {
+    if (process.platform !== 'linux') {
+        return `${process.platform}-${process.arch}`
+    }
+    let glibcVersion = ''
+    if (typeof process.report?.getReport === 'function') {
+        const report = process.report.getReport()
+        glibcVersion = report?.header?.glibcVersionRuntime ?? ''
+    }
+    const libc = glibcVersion ? 'gnu' : 'musl'
+    return `linux-${process.arch}-${libc}`
+}
+
+function configureNativeRustAddon(target) {
     if (process.env.ZAPO_NATIVE_PATH) {
         return
     }
+    const targetFile = `zapo-native-${target}.node`
     const candidates = [
+        path.join(__dirname, 'lib', targetFile),
         path.join(__dirname, 'lib', 'zapo-native.node'),
+        path.resolve(__dirname, '..', '..', 'dist', 'bundle', targetFile),
         path.resolve(__dirname, '..', '..', 'dist', 'bundle', 'zapo-native.node')
     ]
     for (const candidate of candidates) {
@@ -22,24 +38,40 @@ function configureNativeRustAddon() {
     }
 }
 
-async function startRustMediaCore() {
-    const binPath = path.join(__dirname, 'lib', 'media-core')
-    if (!existsSync(binPath)) {
+async function startRustMediaCore(target) {
+    const candidates = [
+        path.join(__dirname, 'lib', `media-core-${target}`),
+        path.join(__dirname, 'lib', 'media-core')
+    ]
+    const binPath = candidates.find((candidate) => existsSync(candidate))
+    if (!binPath) {
         return null
     }
     const port = Number(process.env.MEDIA_CORE_PORT ?? '18791')
     const url = `http://127.0.0.1:${port}`
-    const child = spawn(binPath, [], {
-        env: {
-            ...process.env,
-            MEDIA_CORE_PORT: String(port)
-        },
-        stdio: 'ignore'
+    let failed = false
+    let child
+    try {
+        child = spawn(binPath, [], {
+            env: {
+                ...process.env,
+                MEDIA_CORE_PORT: String(port)
+            },
+            stdio: 'ignore'
+        })
+    } catch {
+        return null
+    }
+    child.on('error', () => {
+        failed = true
+    })
+    child.on('exit', () => {
+        failed = true
     })
     child.unref()
 
     let ready = false
-    for (let i = 0; i < 15; i += 1) {
+    for (let i = 0; i < 15 && !failed; i += 1) {
         try {
             const res = await fetch(`${url}/health`, { signal: AbortSignal.timeout(400) })
             if (res.ok) {
@@ -47,11 +79,14 @@ async function startRustMediaCore() {
                 break
             }
         } catch {
+            if (failed) {
+                break
+            }
             await new Promise((r) => setTimeout(r, 100))
         }
     }
 
-    if (!ready) {
+    if (!ready || failed) {
         try {
             child.kill('SIGTERM')
         } catch {}
@@ -145,13 +180,14 @@ function createZeroDepsStore(zapo, authPath) {
 }
 
 async function main() {
-    configureNativeRustAddon()
+    const nativeTarget = detectNativeTarget()
+    configureNativeRustAddon(nativeTarget)
     const zapo = await loadZapoBundle()
     const cryptoBackend =
         typeof zapo.getNativeCryptoBackendKind === 'function'
             ? zapo.getNativeCryptoBackendKind()
             : 'js'
-    const mediaCore = await startRustMediaCore()
+    const mediaCore = await startRustMediaCore(nativeTarget)
 
     const authPath = path.resolve(__dirname, '.auth', 'session.sqlite')
     await mkdir(path.dirname(authPath), { recursive: true })
@@ -233,6 +269,7 @@ async function main() {
                 event,
                 m,
                 mediaCore,
+                nativeTarget,
                 plugins,
                 prefixes,
                 zapo
@@ -255,7 +292,7 @@ async function main() {
     process.on('SIGTERM', () => void shutdown())
 
     console.log(
-        `[bot] loaded ${plugins.length} plugin(s) | 0 node_modules | crypto: ${cryptoBackend} | media-core: ${mediaCore ? 'active' : 'off'}`
+        `[bot] loaded ${plugins.length} plugin(s) | 0 node_modules | target: ${nativeTarget} | crypto: ${cryptoBackend} | media-core: ${mediaCore ? 'active' : 'off'}`
     )
     await client.connect()
 }

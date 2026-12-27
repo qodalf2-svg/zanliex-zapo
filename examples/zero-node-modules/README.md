@@ -1,10 +1,11 @@
 # Zero `node_modules` Starter Bot (Hybrid JS + Optional Rust)
 
-A minimal WhatsApp bot powered by a single bundled `lib/zapo.mjs` file — no `npm install`, no `node_modules` folder, ~50 MB RAM with low-memory V8 tuning, and optional Rust acceleration.
+A minimal WhatsApp bot powered by a single bundled `lib/zapo.mjs` file — no `npm install`, no `node_modules` folder, ~50 MB RAM with low-memory V8 tuning, and optional Rust acceleration with automatic pure-JS fallback.
 
 ## Requirements
 
 - **Node.js `>= 22.13.0`** (uses built-in `node:sqlite`, `WebSocket`, and `fetch`) or **Bun `>= 1.4.0`**
+- **Optional Rust crypto binary (Linux):** glibc `>= 2.28` for `linux-x64-gnu` / `linux-arm64-gnu`, or musl for `linux-x64-musl` (falls back to pure JS automatically on any other OS, arch, or older glibc)
 
 ## Build the Single-File Bundle (Once)
 
@@ -14,14 +15,14 @@ From the repository root:
 npm run build:bundle -- --copy-starter
 ```
 
-Optional Rust crypto accelerator (`packages/native`, ~460 KB `.node` addon):
+Optional Rust crypto accelerator (`packages/native`, ~460 KB `.node` addon) — either download the matching release asset (`zapo-native-linux-x64-gnu.node`, `zapo-native-linux-arm64-gnu.node`, or `zapo-native-linux-x64-musl.node`) into `lib/`, or compile locally:
 
 ```bash
 cargo build --release --manifest-path packages/native/Cargo.toml
 cp packages/native/target/release/libzapo_native.so examples/zero-node-modules/lib/zapo-native.node
 ```
 
-`index.mjs` automatically detects `lib/zapo-native.node` (via `ZAPO_NATIVE_PATH`) for Rust-accelerated X25519/XEdDSA and optional `lib/media-core` for Rust media fetching/thumbnails.
+`index.mjs` detects the host `<platform>-<arch>-<gnu|musl>` target automatically, loads `lib/zapo-native-<target>.node` (or `lib/zapo-native.node`) via `ZAPO_NATIVE_PATH`, and starts optional `lib/media-core-<target>` (or `lib/media-core`). If either binary is missing or incompatible with the host, the bot falls back cleanly to pure JS (`crypto: js`, `media-core: off`).
 
 ## Deploy Anywhere Without `node_modules`
 
@@ -37,6 +38,6 @@ PAIR_PHONE=6281234567890 PAIR_CODE=ZANXZAPO node --max-semi-space-size=1 --max-o
 
 ## Included Commands
 
-- `!ping` — latency, Node version, RSS memory, and Rust backend status
+- `!ping` — latency, Node version, detected target, RSS memory, and Rust backend status
 - `!menu` — auto-generated list of plugins in `plugins/`
 - `!whoami` — demonstrates built-in LID <-> PN resolution and group admin detection
