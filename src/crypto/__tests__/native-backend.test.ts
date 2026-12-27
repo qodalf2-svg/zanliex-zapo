@@ -81,36 +81,40 @@ test('present-but-broken backends are never classified as absence', () => {
 
 test('pure-JS fallback runs X25519 and XEdDSA when native backend is disabled', async () => {
     const script = `
-        import assert from 'node:assert/strict'
-        import { getNativeCryptoBackendKind, resolveNativeCryptoBackend } from './src/crypto/nativeBackend.ts'
-        import { X25519 } from './src/crypto/curves/X25519.ts'
-        import { xeddsaSign, xeddsaVerify } from './src/crypto/core/xeddsa.ts'
+        const assert = require('node:assert/strict')
+        const {
+            getNativeCryptoBackendKind,
+            resolveNativeCryptoBackend
+        } = require('./src/crypto/nativeBackend.ts')
+        const { X25519 } = require('./src/crypto/curves/X25519.ts')
+        const { xeddsaSign, xeddsaVerify } = require('./src/crypto/core/xeddsa.ts')
 
-        assert.equal(getNativeCryptoBackendKind(), 'js')
-        assert.equal(resolveNativeCryptoBackend(), null)
+        ;(async () => {
+            assert.equal(getNativeCryptoBackendKind(), 'js')
+            assert.equal(resolveNativeCryptoBackend(), null)
 
-        const alice = await X25519.generateKeyPair()
-        const bob = await X25519.generateKeyPair()
-        const sharedA = await X25519.scalarMult(alice.privKey, bob.pubKey)
-        const sharedB = await X25519.scalarMult(bob.privKey, alice.pubKey)
-        assert.deepEqual(Buffer.from(sharedA), Buffer.from(sharedB))
+            const alice = await X25519.generateKeyPair()
+            const bob = await X25519.generateKeyPair()
+            const sharedA = await X25519.scalarMult(alice.privKey, bob.pubKey)
+            const sharedB = await X25519.scalarMult(bob.privKey, alice.pubKey)
+            assert.deepEqual(Buffer.from(sharedA), Buffer.from(sharedB))
 
-        const msg = Buffer.from('pure-js-fallback-check')
-        const sig = await xeddsaSign(alice.privKey, msg)
-        assert.equal(await xeddsaVerify(alice.pubKey, msg, sig), true)
+            const msg = Buffer.from('pure-js-fallback-check')
+            const sig = await xeddsaSign(alice.privKey, msg)
+            assert.equal(await xeddsaVerify(alice.pubKey, msg, sig), true)
+        })().catch((err) => {
+            console.error(err)
+            process.exit(1)
+        })
     `
-    const { stderr } = await execFileAsync(
-        process.execPath,
-        ['--import', 'tsx', '--input-type=module', '-e', script],
-        {
-            cwd: process.cwd(),
-            env: {
-                ...process.env,
-                ZAPO_NATIVE_BACKEND: 'js',
-                ZAPO_NATIVE_PATH: ''
-            }
+    const { stderr } = await execFileAsync(process.execPath, ['--import', 'tsx', '-e', script], {
+        cwd: process.cwd(),
+        env: {
+            ...process.env,
+            ZAPO_NATIVE_BACKEND: 'js',
+            ZAPO_NATIVE_PATH: ''
         }
-    )
+    })
     assert.equal(stderr.includes('ZAPO_NATIVE_LOAD_FAILED'), false)
 })
 
@@ -120,33 +124,36 @@ test('incompatible ZAPO_NATIVE_PATH warns without crashing crypto fallback', asy
         const badAddon = join(dir, 'incompatible-target.node')
         await writeFile(badAddon, 'not-a-valid-elf-binary')
         const script = `
-            import assert from 'node:assert/strict'
-            import { resolveNativeCryptoBackend } from './src/crypto/nativeBackend.ts'
-            import { X25519 } from './src/crypto/curves/X25519.ts'
-
+            const assert = require('node:assert/strict')
             const warnings = []
             process.on('warning', (w) => warnings.push(w))
-            resolveNativeCryptoBackend()
-            assert.ok(warnings.some((w) => w.code === 'ZAPO_NATIVE_LOAD_FAILED'))
 
-            const a = await X25519.generateKeyPair()
-            const b = await X25519.generateKeyPair()
-            const s1 = await X25519.scalarMult(a.privKey, b.pubKey)
-            const s2 = await X25519.scalarMult(b.privKey, a.pubKey)
-            assert.deepEqual(Buffer.from(s1), Buffer.from(s2))
+            const { resolveNativeCryptoBackend } = require('./src/crypto/nativeBackend.ts')
+            const { X25519 } = require('./src/crypto/curves/X25519.ts')
+
+            ;(async () => {
+                resolveNativeCryptoBackend()
+                await new Promise((resolve) => setImmediate(resolve))
+                assert.ok(warnings.some((w) => w.code === 'ZAPO_NATIVE_LOAD_FAILED'))
+
+                const a = await X25519.generateKeyPair()
+                const b = await X25519.generateKeyPair()
+                const s1 = await X25519.scalarMult(a.privKey, b.pubKey)
+                const s2 = await X25519.scalarMult(b.privKey, a.pubKey)
+                assert.deepEqual(Buffer.from(s1), Buffer.from(s2))
+            })().catch((err) => {
+                console.error(err)
+                process.exit(1)
+            })
         `
-        await execFileAsync(
-            process.execPath,
-            ['--import', 'tsx', '--input-type=module', '-e', script],
-            {
-                cwd: process.cwd(),
-                env: {
-                    ...process.env,
-                    ZAPO_NATIVE_BACKEND: 'auto',
-                    ZAPO_NATIVE_PATH: badAddon
-                }
+        await execFileAsync(process.execPath, ['--import', 'tsx', '-e', script], {
+            cwd: process.cwd(),
+            env: {
+                ...process.env,
+                ZAPO_NATIVE_BACKEND: 'auto',
+                ZAPO_NATIVE_PATH: badAddon
             }
-        )
+        })
     } finally {
         await rm(dir, { recursive: true, force: true })
     }

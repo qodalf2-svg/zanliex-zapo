@@ -4,8 +4,8 @@ import test from 'node:test'
 import {
     computeTypingDurationMs,
     createSendQueue,
-    WaSendQueueError,
-    type WaSendQueueClientLike
+    type WaSendQueueClientLike,
+    WaSendQueueError
 } from '@client/messaging/send-queue'
 import type { WaSendMessageOptions } from '@client/types'
 import type { WaMessagePublishResult, WaSendMessageContent } from '@message/types'

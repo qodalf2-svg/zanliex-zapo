@@ -98,6 +98,7 @@ async function smokeBundleFallback(bundlePath, expectWarning) {
         const backend = zapo.getNativeCryptoBackendKind()
         assert.equal(backend, 'js', `expected js fallback, got ${backend}`)
         assert.equal(zapo.resolveNativeCryptoBackend(), null, 'expected null native module')
+        await new Promise((resolve) => setImmediate(resolve))
 
         const loadWarnings = warnings.filter((w) => w?.code === 'ZAPO_NATIVE_LOAD_FAILED')
         if (expectWarning) {
