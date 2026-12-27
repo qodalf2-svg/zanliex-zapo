@@ -89,12 +89,12 @@ test('WaMessageCoordinator.sendSticker forwards EXIF shorthands, proto flags, an
         emojis: ['✨'],
         isAnimated: true,
         isAiSticker: true,
-        ephemeralExpiration: 86_400
+        expirationSeconds: 86_400
     })
 
     assert.equal(sends.length, 1)
     assert.equal(sends[0].to, '628123456789@s.whatsapp.net')
-    assert.deepEqual(sends[0].options, { ephemeralExpiration: 86_400 })
+    assert.deepEqual(sends[0].options, { expirationSeconds: 86_400 })
     assert.deepEqual(sends[0].content, {
         type: 'sticker',
         media: webp,
@@ -142,9 +142,8 @@ test('buildMediaMessageContent injects EXIF before upload for Uint8Array, Readab
         queryWithContext: async () => ({ tag: 'iq', attrs: { type: 'result' } }),
         getMediaConnCache: () => ({
             auth: 'token',
-            ttlSeconds: 3600,
             expiresAtMs: Date.now() + 3_600_000,
-            hosts: [{ hostname: 'mmg.whatsapp.net', type: 'primary' }]
+            hosts: [{ hostname: 'mmg.whatsapp.net', isFallback: false }]
         }),
         setMediaConnCache: () => undefined,
         serverClock: createServerClock(() => 0)
