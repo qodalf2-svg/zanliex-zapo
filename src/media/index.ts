@@ -9,6 +9,14 @@ export {
 export type { MediaUploadKind, NewsletterMediaKind, PpsUploadKind } from '@media/constants'
 export type { MediaCryptoType, MediaKind, WaMediaConn } from '@media/types'
 export { WaMediaCrypto } from '@media/crypto/WaMediaCrypto'
+export {
+    addStickerExif,
+    buildStickerExif,
+    readStickerExif,
+    stripStickerExif,
+    type WaParsedStickerExif,
+    type WaStickerExifMetadata
+} from '@media/sticker/exif'
 export type {
     WaMediaProcessor,
     WaMediaProcessorCallContext,

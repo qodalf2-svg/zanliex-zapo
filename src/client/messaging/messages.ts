@@ -1,4 +1,5 @@
 import { createReadStream } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 
 import {
@@ -23,6 +24,7 @@ import type { Logger } from '@infra/log/types'
 import { MEDIA_CONN_CACHE_GRACE_MS, MEDIA_UPLOAD_PATHS } from '@media/constants'
 import { WaMediaCrypto } from '@media/crypto/WaMediaCrypto'
 import type { WaMediaProcessorCallContext } from '@media/processor'
+import { addStickerExif } from '@media/sticker/exif'
 import { createStickerPackZipStream } from '@media/sticker/sticker-pack'
 import { parseMediaConnResponse } from '@media/transfer/conn'
 import type { WaMediaTransferClient } from '@media/transfer/WaMediaTransferClient'
@@ -56,6 +58,7 @@ import {
     validateStickerPackInput
 } from '@message/kinds/sticker-pack'
 import type {
+    WaMediaInput,
     WaMessageBuildResult,
     WaMessageKey,
     WaMessageUploadInfo,
@@ -80,7 +83,7 @@ import { WA_DEFAULTS } from '@protocol/constants'
 import { isBroadcastJid, isGroupJid, toUserJid } from '@protocol/jid'
 import { buildMediaConnIq } from '@transport/node/builders/media'
 import type { BinaryNode } from '@transport/types'
-import { bytesToBase64, TEXT_ENCODER, toBytesView } from '@util/bytes'
+import { bytesToBase64, readAllBytes, TEXT_ENCODER, toBytesView } from '@util/bytes'
 import type { ServerClock } from '@util/clock'
 import { toError } from '@util/primitives'
 
@@ -525,12 +528,33 @@ async function resolveMimetype(
     )
 }
 
+async function loadStickerInputBytes(media: WaMediaInput): Promise<Uint8Array> {
+    if (media instanceof Uint8Array) {
+        return toBytesView(media)
+    }
+    if (media instanceof ArrayBuffer) {
+        return new Uint8Array(media)
+    }
+    if (typeof media === 'string') {
+        const buf = await readFile(media)
+        return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+    }
+    if (isReadableStream(media)) {
+        return readAllBytes(media)
+    }
+    throw new Error('sticker exif requires Uint8Array, ArrayBuffer, Readable, or file path media')
+}
+
 async function buildMediaMessage(
     options: WaMediaMessageOptions,
     content: WaSendMediaMessage
 ): Promise<WaMessageBuildResult> {
     if (content.type === 'sticker-pack') {
         return buildStickerPackMediaMessage(options, content)
+    }
+    if (content.type === 'sticker' && content.exif) {
+        const rawBytes = await loadStickerInputBytes(content.media)
+        content = { ...content, media: addStickerExif(rawBytes, content.exif) }
     }
     const processorCtx: WaMediaProcessorCallContext = {
         logger: getScopedMediaLogger(options.logger)
@@ -636,6 +660,7 @@ async function buildMediaMessage(
                     key !== 'media' &&
                     key !== 'fileLength' &&
                     key !== 'mimetype' &&
+                    key !== 'exif' &&
                     key !== 'messageContextInfo'
                 ) {
                     result[key] = (c as unknown as Record<string, unknown>)[key]

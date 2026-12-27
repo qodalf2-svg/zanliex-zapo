@@ -88,6 +88,7 @@ await client.connect()
 - **Album, `MessageBuilder`, list & reply helpers** — `client.message.sendAlbum`, `sendList`, `sendBuilt`, `extractInteractiveResponse` — see [`docs/album-and-helpers.md`](docs/album-and-helpers.md).
 - **View-once reader** — unwrap, decrypt, and re-send view-once media (`client.message.readViewOnce`, `forwardViewOnce`) — see [`docs/view-once.md`](docs/view-once.md).
 - **Message serializer** — normalize incoming events with command/args parsing, quoted context, and bound helpers (`parseMessage`, `client.message.serialize`) — see [`docs/message-serializer.md`](docs/message-serializer.md).
+- **Sticker EXIF builder** — zero-dependency WebP EXIF injection/reading (`addStickerExif`, `readStickerExif`, `stripStickerExif`, `client.message.sendSticker`) — see [`docs/sticker-exif.md`](docs/sticker-exif.md).
 - **LID / PN resolver & group admin helpers** — `client.resolveJid`, `resolvePn`, `resolveLid`, `client.group.isAdmin`, `isBotAdmin`, `getAdminStatus` — see [`docs/lid-pn-and-admin.md`](docs/lid-pn-and-admin.md).
 - **Decrypt recovery** — `decrypt_failure`, `decrypt_recovered`, `decrypt_giveup`, scope-aware reset, and per-peer cooldown — see [`docs/decrypt-recovery.md`](docs/decrypt-recovery.md).
 - **Zero `node_modules` single-file bundle** — build a standalone `dist/bundle/zapo.mjs` with built-in `node:sqlite` store and starter bot template (`npm run build:bundle`) — see [`docs/zero-node-modules.md`](docs/zero-node-modules.md).

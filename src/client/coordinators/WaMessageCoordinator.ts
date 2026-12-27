@@ -27,8 +27,10 @@ import type {
 } from '@client/types'
 import type { Logger } from '@infra/log/types'
 import { MEDIA_UPLOAD_PATHS } from '@media/constants'
+import type { WaStickerExifMetadata } from '@media/sticker/exif'
 import type { WaMediaTransferClient } from '@media/transfer/WaMediaTransferClient'
 import type { MediaKind } from '@media/types'
+import type { WaSendContextInfo } from '@message/context-info'
 import {
     buildAddonSenderPairs,
     collectUniqueUserJids,
@@ -88,12 +90,14 @@ import type {
 } from '@message/primitives/media-retry'
 import type { PeerDataOperationRequester } from '@message/primitives/peer-data-operation'
 import type {
+    WaMediaInput,
     WaMessagePublishResult,
     WaSendMediaMessage,
     WaSendMessageContent,
     WaSendReceiptEventOptions,
     WaSendReceiptInput,
-    WaSendReceiptOptions
+    WaSendReceiptOptions,
+    WaSendStickerMessage
 } from '@message/types'
 import type { WaMexOperationResponses } from '@mex'
 import { proto, type Proto } from '@proto'
@@ -351,6 +355,26 @@ function waitMs(ms: number): Promise<void> {
 export type WaSendCarouselOptions = WaSendMessageOptions
 export type WaSendInteractiveOptions = WaSendMessageOptions
 export type WaReadViewOnceOptions = WaDownloadMediaOptions & WaExtractViewOnceOptions
+
+export interface WaSendStickerOptions extends WaSendMessageOptions {
+    readonly exif?: WaStickerExifMetadata
+    readonly packId?: string
+    readonly packName?: string
+    readonly author?: string
+    readonly publisher?: string
+    readonly emojis?: readonly string[]
+    readonly androidAppStoreLink?: string
+    readonly iosAppStoreLink?: string
+    readonly isAnimated?: boolean
+    readonly isAvatar?: boolean
+    readonly isAiSticker?: boolean
+    readonly isLottie?: boolean
+    readonly width?: number
+    readonly height?: number
+    readonly pngThumbnail?: Uint8Array
+    readonly accessibilityLabel?: string
+    readonly contextInfo?: WaSendContextInfo
+}
 
 export type WaForwardViewOnceOptions = WaSendMessageOptions & {
     readonly caption?: string
@@ -778,6 +802,78 @@ export class WaMessageCoordinator {
         options: WaSendMessageOptions = {}
     ): Promise<WaMessagePublishResult> {
         return this.messageDispatch.sendMessage(to, content, options)
+    }
+
+    public sendSticker(
+        to: string,
+        media: WaMediaInput,
+        options: WaSendStickerOptions = {}
+    ): Promise<WaMessagePublishResult> {
+        const {
+            exif,
+            packId,
+            packName,
+            author,
+            publisher,
+            emojis,
+            androidAppStoreLink,
+            iosAppStoreLink,
+            isAnimated,
+            isAvatar,
+            isAiSticker,
+            isLottie,
+            width,
+            height,
+            pngThumbnail,
+            accessibilityLabel,
+            contextInfo,
+            ...sendOptions
+        } = options
+
+        const hasExif =
+            exif !== undefined ||
+            packId !== undefined ||
+            packName !== undefined ||
+            author !== undefined ||
+            publisher !== undefined ||
+            emojis !== undefined ||
+            androidAppStoreLink !== undefined ||
+            iosAppStoreLink !== undefined
+
+        const resolvedExif: WaStickerExifMetadata | undefined = hasExif
+            ? {
+                  ...exif,
+                  ...(packId !== undefined ? { packId } : {}),
+                  ...(packName !== undefined ? { packName } : {}),
+                  ...(author !== undefined ? { author } : {}),
+                  ...(publisher !== undefined ? { publisher } : {}),
+                  ...(emojis !== undefined ? { emojis } : {}),
+                  ...(androidAppStoreLink !== undefined ? { androidAppStoreLink } : {}),
+                  ...(iosAppStoreLink !== undefined ? { iosAppStoreLink } : {}),
+                  ...(isAvatar !== undefined && exif?.isAvatarSticker === undefined
+                      ? { isAvatarSticker: isAvatar }
+                      : {}),
+                  ...(isAiSticker !== undefined && exif?.isAiSticker === undefined
+                      ? { isAiSticker }
+                      : {})
+              }
+            : undefined
+
+        const content: WaSendStickerMessage = {
+            type: 'sticker',
+            media,
+            ...(resolvedExif ? { exif: resolvedExif } : {}),
+            ...(isAnimated !== undefined ? { isAnimated } : {}),
+            ...(isAvatar !== undefined ? { isAvatar } : {}),
+            ...(isAiSticker !== undefined ? { isAiSticker } : {}),
+            ...(isLottie !== undefined ? { isLottie } : {}),
+            ...(width !== undefined ? { width } : {}),
+            ...(height !== undefined ? { height } : {}),
+            ...(pngThumbnail !== undefined ? { pngThumbnail } : {}),
+            ...(accessibilityLabel !== undefined ? { accessibilityLabel } : {}),
+            ...(contextInfo !== undefined ? { contextInfo } : {})
+        }
+        return this.send(to, content, sendOptions)
     }
 
     public async sendAlbum(

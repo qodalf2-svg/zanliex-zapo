@@ -23,6 +23,7 @@ export type {
     WaReadViewOnceOptions,
     WaSendCarouselOptions,
     WaSendInteractiveOptions,
+    WaSendStickerOptions,
     WaSerializedMessage,
     WaShareGroupHistoryInput,
     WaShareGroupHistoryResult,
@@ -136,6 +137,14 @@ export type {
 export { downloadMediaMessage } from '@client/media'
 export type { WaDownloadMediaMessageOptions, WaUploadMediaSource } from '@client/media'
 export { WaMediaCrypto } from '@media/crypto/WaMediaCrypto'
+export {
+    addStickerExif,
+    buildStickerExif,
+    readStickerExif,
+    stripStickerExif,
+    type WaParsedStickerExif,
+    type WaStickerExifMetadata
+} from '@media/sticker/exif'
 export { WaMediaTransferClient } from '@media/transfer/WaMediaTransferClient'
 export type {
     MediaCryptoType,
@@ -316,6 +325,7 @@ export type {
     WaSendReceiptInput,
     WaSendReceiptOptions,
     WaSendRevokeMessage,
+    WaSendStickerMessage,
     WaSendStickerPackMessage,
     WaSendStickerPackStickerInput,
     WaSendStickerPackTrayIcon,

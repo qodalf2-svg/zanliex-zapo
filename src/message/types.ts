@@ -1,5 +1,6 @@
 import type { Readable } from 'node:stream'
 
+import type { WaStickerExifMetadata } from '@media/sticker/exif'
 import type { WaLinkPreviewOverride } from '@message/addons/link-preview/types'
 import type { WaSendContextInfo } from '@message/context-info'
 import type { Proto } from '@proto'
@@ -302,9 +303,10 @@ interface WaSendDocumentMessage
     readonly type: 'document'
 }
 
-interface WaSendStickerMessage
+export interface WaSendStickerMessage
     extends WaSendMediaBase, WaUserMediaFields<Proto.Message.IStickerMessage> {
     readonly type: 'sticker'
+    readonly exif?: WaStickerExifMetadata
 }
 
 export interface WaSendStickerPackStickerInput {
