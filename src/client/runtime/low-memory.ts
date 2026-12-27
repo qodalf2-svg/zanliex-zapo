@@ -479,8 +479,14 @@ export function createLowMemoryProfile(
     const detectedContainerLimitBytes = detectContainerMemoryLimitBytes(
         options.readContainerLimitFile
     )
-    const limits = mergeDefinedFields(spec.limits, options.storeMemoryLimits)
-    const cacheTtlMs = mergeDefinedFields(spec.cacheTtlMs, options.storeCacheTtlMs)
+    const limits = mergeDefinedFields<Required<WaStoreMemoryLimitSelection>>(
+        spec.limits,
+        options.storeMemoryLimits
+    )
+    const cacheTtlMs = mergeDefinedFields<Required<WaLowMemoryStoreCacheTtlMs>>(
+        spec.cacheTtlMs,
+        options.storeCacheTtlMs
+    )
 
     for (const [key, value] of Object.entries(limits) as [string, number][]) {
         assertPositiveSafeInteger(value, `storeMemoryLimits.${key}`)
