@@ -267,12 +267,12 @@ test('attachGracefulShutdown isolates step failures and still flushes store', as
 
 test('attachGracefulShutdown enforces timeout and supports force-exit on second signal', async () => {
     const mockProc = createMockProcess()
-    let releaseDisconnect: (() => void) | null = null
+    const disconnectGate: { release: (() => void) | null } = { release: null }
 
     const client: WaGracefulShutdownClientLike = {
         disconnect: () =>
             new Promise<void>((resolve) => {
-                releaseDisconnect = resolve
+                disconnectGate.release = resolve
             })
     }
 
@@ -298,7 +298,7 @@ test('attachGracefulShutdown enforces timeout and supports force-exit on second 
     )
     assert.deepEqual(mockProc.exitCodes, [130, 2])
 
-    releaseDisconnect?.()
+    disconnectGate.release?.()
 })
 
 test('attachGracefulShutdown detach removes listeners and validates options', () => {
