@@ -1,0 +1,214 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import {
+    computeTypingDurationMs,
+    createSendQueue,
+    type WaSendQueueClientLike
+} from '@client/messaging/send-queue'
+import type { WaSendMessageOptions } from '@client/types'
+import type { WaMessagePublishResult, WaSendMessageContent } from '@message/types'
+import type { ChatstateMedia, ChatstateState } from '@transport/node/builders/chatstate'
+
+interface FakeSentRecord {
+    readonly to: string
+    readonly content: WaSendMessageContent
+    readonly options: WaSendMessageOptions
+    readonly atMs: number
+}
+
+interface FakeChatstateRecord {
+    readonly jid: string
+    readonly state: ChatstateState
+    readonly media?: ChatstateMedia
+    readonly atMs: number
+}
+
+function createFakeQueueHarness(initialMs = 10_000) {
+    let clockMs = initialMs
+    const sleeps: number[] = []
+    const sent: FakeSentRecord[] = []
+    const chatstates: FakeChatstateRecord[] = []
+
+    const client: WaSendQueueClientLike = {
+        message: {
+            send: async (
+                to: string,
+                content: WaSendMessageContent,
+                options: WaSendMessageOptions = {}
+            ): Promise<WaMessagePublishResult> => {
+                sent.push({ to, content, options, atMs: clockMs })
+                return {
+                    id: `MSG_${sent.length}`,
+                    attempts: 1,
+                    ackNode: { tag: 'ack', attrs: { id: `MSG_${sent.length}` } },
+                    ack: { refreshLid: false }
+                }
+            }
+        },
+        presence: {
+            sendChatstate: async (jid, opts) => {
+                chatstates.push({ jid, state: opts.state, media: opts.media, atMs: clockMs })
+            }
+        }
+    }
+
+    const sleep = async (ms: number): Promise<void> => {
+        sleeps.push(ms)
+        clockMs += ms
+    }
+
+    return {
+        client,
+        sent,
+        chatstates,
+        sleeps,
+        now: () => clockMs,
+        sleep
+    }
+}
+
+test('computeTypingDurationMs scales by text length and clamps to bounds', () => {
+    assert.equal(computeTypingDurationMs('', { minMs: 400, maxMs: 2000, msPerChar: 30 }), 400)
+    assert.equal(computeTypingDurationMs('halo', { minMs: 400, maxMs: 2000, msPerChar: 30 }), 400)
+    assert.equal(
+        computeTypingDurationMs('a'.repeat(40), { minMs: 400, maxMs: 2000, msPerChar: 30 }),
+        1200
+    )
+    assert.equal(
+        computeTypingDurationMs('a'.repeat(200), { minMs: 400, maxMs: 2000, msPerChar: 30 }),
+        2000
+    )
+    assert.equal(
+        computeTypingDurationMs(
+            { type: 'image', media: new Uint8Array([1]), caption: 'a'.repeat(30) },
+            { minMs: 400, maxMs: 2000, msPerChar: 30 }
+        ),
+        900
+    )
+})
+
+test('createSendQueue enforces per-chat, global, jitter, and per-minute limits', async () => {
+    const h = createFakeQueueHarness(10_000)
+    const queue = createSendQueue(h.client, {
+        minGlobalDelayMs: 300,
+        minPerChatDelayMs: 1_000,
+        maxPerMinute: 3,
+        jitterMs: 100,
+        now: h.now,
+        sleep: h.sleep,
+        random: () => 0.5
+    })
+
+    // Msg 1 to Chat A: immediate
+    await queue.send('628111@s.whatsapp.net', 'first')
+    // Msg 2 to Chat B: global delay (300 + 50 jitter = 350)
+    await queue.send('628222@s.whatsapp.net', 'second')
+    // Msg 3 to Chat A: per-chat delay remaining (1000 - 350 = 650, + 50 jitter = 700)
+    await queue.send('628111@s.whatsapp.net', 'third')
+    // Msg 4 to Chat C: sliding 60s window full (3/3), waits until Msg 1 ages out
+    await queue.send('628333@s.whatsapp.net', 'fourth')
+
+    assert.equal(h.sent.length, 4)
+    assert.equal(h.sent[0].atMs, 10_000)
+    assert.equal(h.sent[1].atMs, 10_350)
+    assert.equal(h.sent[2].atMs, 11_050)
+    assert.ok(h.sent[3].atMs >= 70_000)
+    assert.equal(queue.stats().sentCount, 4)
+})
+
+test('sendWithTyping emits composing/paused chatstate and skips newsletter jids', async () => {
+    const h = createFakeQueueHarness(5_000)
+    const queue = createSendQueue(h.client, {
+        minGlobalDelayMs: 0,
+        minPerChatDelayMs: 0,
+        maxPerMinute: 0,
+        jitterMs: 0,
+        now: h.now,
+        sleep: h.sleep
+    })
+
+    await queue.sendWithTyping('628111@s.whatsapp.net', 'a'.repeat(20), {
+        typing: { minMs: 300, maxMs: 1000, msPerChar: 25 }
+    })
+
+    assert.deepEqual(h.chatstates, [
+        { jid: '628111@s.whatsapp.net', state: 'composing', media: undefined, atMs: 5_000 },
+        { jid: '628111@s.whatsapp.net', state: 'paused', media: undefined, atMs: 5_500 }
+    ])
+    assert.equal(h.sent[0].atMs, 5_500)
+
+    await queue.sendWithTyping('628111@s.whatsapp.net', {
+        type: 'audio',
+        media: new Uint8Array([1, 2]),
+        ptt: true
+    })
+    assert.equal(h.chatstates[2].media, 'audio')
+
+    const beforeNewsletter = h.chatstates.length
+    await queue.sendWithTyping('120363000000001@newsletter', 'channel post')
+    assert.equal(h.chatstates.length, beforeNewsletter)
+})
+
+test('createSendQueue supports high priority, maxQueueSize, clear, and enqueue', async () => {
+    const h = createFakeQueueHarness(1_000)
+    const order: string[] = []
+    let releaseFirst!: () => void
+    const firstGate = new Promise<void>((resolve) => {
+        releaseFirst = resolve
+    })
+
+    const queue = createSendQueue(h.client, {
+        minGlobalDelayMs: 0,
+        minPerChatDelayMs: 0,
+        maxPerMinute: 0,
+        jitterMs: 0,
+        maxQueueSize: 2,
+        now: h.now,
+        sleep: h.sleep
+    })
+
+    const p1 = queue.enqueue('628111@s.whatsapp.net', async () => {
+        await firstGate
+        order.push('first')
+        return 'r1'
+    })
+    const p2 = queue.enqueue('628222@s.whatsapp.net', async () => {
+        order.push('normal')
+        return 'r2'
+    })
+    const p3 = queue.enqueue(
+        '628333@s.whatsapp.net',
+        async () => {
+            order.push('urgent')
+            return 'r3'
+        },
+        { priority: 'high' }
+    )
+
+    // Queue now holds 2 pending items (p2, p3); next item must reject
+    await assert.rejects(
+        () => queue.send('628444@s.whatsapp.net', 'overflow'),
+        /send queue is full/
+    )
+    assert.equal(queue.stats().droppedCount, 1)
+
+    releaseFirst()
+    assert.deepEqual(await Promise.all([p1, p2, p3]), ['r1', 'r2', 'r3'])
+    assert.deepEqual(order, ['first', 'urgent', 'normal'])
+
+    // Verify clear() rejects pending items cleanly
+    let releaseBlocker!: () => void
+    const blocker = new Promise<void>((resolve) => {
+        releaseBlocker = resolve
+    })
+    const activeTask = queue.enqueue('628111@s.whatsapp.net', async () => {
+        await blocker
+        return 'done'
+    })
+    const pendingTask = queue.send('628222@s.whatsapp.net', 'will be cancelled')
+    assert.equal(queue.clear('shutting down'), 1)
+    await assert.rejects(() => pendingTask, /shutting down/)
+    releaseBlocker()
+    assert.equal(await activeTask, 'done')
+})

@@ -670,6 +670,17 @@ export {
     type WaPollVoteTrackerOptions
 } from '@message/kinds/poll'
 export {
+    computeTypingDurationMs,
+    createSendQueue,
+    type WaEnqueueOptions,
+    type WaQueuedSendOptions,
+    type WaSendQueue,
+    type WaSendQueueClientLike,
+    type WaSendQueueOptions,
+    type WaSendQueueStats,
+    type WaSendQueueTypingOptions
+} from '@client/messaging/send-queue'
+export {
     attachAutoReconnect,
     computeReconnectDelayMs,
     isImmediateRestartCloseEvent,

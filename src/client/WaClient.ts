@@ -32,6 +32,11 @@ import type {
     WaUserJidTarget
 } from '@client/messaging/lid-pn'
 import {
+    createSendQueue,
+    type WaSendQueue,
+    type WaSendQueueOptions
+} from '@client/messaging/send-queue'
+import {
     createEphemeralObserver,
     persistIncomingEphemeralSetting
 } from '@client/persistence/ephemeral-setting'
@@ -714,6 +719,11 @@ class WaClientImpl extends EventEmitter {
     /** Attaches smart exponential-backoff auto-reconnect with 515 fast-restart and logout stop. */
     public enableAutoReconnect(options?: WaAutoReconnectOptions): WaAutoReconnectController {
         return attachAutoReconnect(this, options)
+    }
+
+    /** Creates an anti-ban outbound send queue with per-chat/global rate limits and optional typing. */
+    public createSendQueue(options?: WaSendQueueOptions): WaSendQueue {
+        return createSendQueue(this, options)
     }
 
     /** Auth client: pairing, credentials, registration state. */
