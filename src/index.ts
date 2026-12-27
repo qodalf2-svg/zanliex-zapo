@@ -801,3 +801,25 @@ export {
     type WaCommandRouterOptions,
     type WaCommandUnknownContext
 } from '@client/messaging/command-router'
+export {
+    buildChatThemeMessage,
+    buildChatThemeSetting,
+    buildClearChatThemeMessage,
+    extractChatThemeSetting,
+    formatArgbColor,
+    isUploadableCustomWallpaper,
+    parseArgbColor,
+    type WaAnimatedChatWallpaperInput,
+    type WaArgbColorInput,
+    type WaChatThemeBuildInput,
+    type WaChatThemeInput,
+    type WaChatWallpaperBuildInput,
+    type WaChatWallpaperInput,
+    type WaDefaultChatWallpaperInput,
+    type WaParsedChatThemeSetting,
+    type WaParsedChatWallpaper,
+    type WaSolidColorChatWallpaperInput,
+    type WaStockImageChatWallpaperInput,
+    type WaUploadableCustomImageWallpaperInput,
+    type WaUploadedCustomImageWallpaperInput
+} from '@message/kinds/chat-theme'

@@ -60,6 +60,13 @@ import {
     type WaSendCarouselInput,
     type WaUploadedCarouselHeader
 } from '@message/kinds/carousel'
+import {
+    buildChatThemeMessage,
+    buildClearChatThemeMessage,
+    isUploadableCustomWallpaper,
+    type WaChatThemeBuildInput,
+    type WaChatThemeInput
+} from '@message/kinds/chat-theme'
 import { encodeGroupHistoryBundle } from '@message/kinds/group-history'
 import {
     buildInteractiveMessage,
@@ -1106,6 +1113,44 @@ export class WaMessageCoordinator {
             cards: prepared.cardButtons
         }
     }
+
+    public async setChatTheme(
+        to: string,
+        input: WaChatThemeInput,
+        options: WaSendMessageOptions = {}
+    ): Promise<WaMessagePublishResult> {
+        let buildInput: WaChatThemeBuildInput
+        if (isUploadableCustomWallpaper(input.wallpaper)) {
+            const uploaded = await this.upload(input.wallpaper.media, {
+                type: 'image',
+                mimetype: input.wallpaper.mimetype ?? 'image/jpeg'
+            })
+            buildInput = {
+                colorSchemeId: input.colorSchemeId,
+                clearTheme: input.clearTheme,
+                settingTimestampMs: input.settingTimestampMs,
+                wallpaper: {
+                    type: 'custom',
+                    directPath: uploaded.directPath,
+                    mediaKey: uploaded.mediaKey,
+                    fileEncSha256: uploaded.fileEncSha256,
+                    fileSha256: uploaded.fileSha256,
+                    dimLevel: input.wallpaper.dimLevel
+                }
+            }
+        } else {
+            buildInput = input as WaChatThemeBuildInput
+        }
+        return this.send(to, buildChatThemeMessage(buildInput), options)
+    }
+
+    public clearChatTheme(
+        to: string,
+        options: WaSendMessageOptions = {}
+    ): Promise<WaMessagePublishResult> {
+        return this.send(to, buildClearChatThemeMessage(), options)
+    }
+
     /**
      * Sends a receipt (delivery / read / played / inactive). Overloads:
      * - Pass one or many `WaIncomingMessageEvent` to auto-derive chat/sender
