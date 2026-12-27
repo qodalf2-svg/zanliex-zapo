@@ -2,6 +2,11 @@ import { EventEmitter } from 'node:events'
 
 import type { WaAppStateSyncClient } from '@appstate/sync/WaAppStateSyncClient'
 import type { WaAuthClient } from '@auth/WaAuthClient'
+import {
+    attachAutoReconnect,
+    type WaAutoReconnectController,
+    type WaAutoReconnectOptions
+} from '@client/connection/auto-reconnect'
 import type { WaAppStateMutationCoordinator } from '@client/coordinators/WaAppStateMutationCoordinator'
 import type { WaBotCoordinator } from '@client/coordinators/WaBotCoordinator'
 import type { WaBroadcastListCoordinator } from '@client/coordinators/WaBroadcastListCoordinator'
@@ -704,6 +709,11 @@ class WaClientImpl extends EventEmitter {
         options?: WaSendHidetagOptions
     ): Promise<WaMessagePublishResult> {
         return this.deps.groupCoordinator.sendHidetag(groupJidOrMetadata, content, options)
+    }
+
+    /** Attaches smart exponential-backoff auto-reconnect with 515 fast-restart and logout stop. */
+    public enableAutoReconnect(options?: WaAutoReconnectOptions): WaAutoReconnectController {
+        return attachAutoReconnect(this, options)
     }
 
     /** Auth client: pairing, credentials, registration state. */

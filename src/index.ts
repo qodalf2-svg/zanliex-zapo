@@ -670,6 +670,20 @@ export {
     type WaPollVoteTrackerOptions
 } from '@message/kinds/poll'
 export {
+    attachAutoReconnect,
+    computeReconnectDelayMs,
+    isImmediateRestartCloseEvent,
+    isReconnectableCloseEvent,
+    type WaAutoReconnectClientLike,
+    type WaAutoReconnectController,
+    type WaAutoReconnectOptions,
+    type WaConnectionCloseEvent,
+    type WaReconnectBackoffOptions,
+    type WaReconnectGiveUpEvent,
+    type WaReconnectGiveUpReason,
+    type WaReconnectScheduledEvent
+} from '@client/connection/auto-reconnect'
+export {
     createAntiDeleteCache,
     extractRevokedMessageKey,
     type WaAntiDeleteAttachableClient,

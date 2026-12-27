@@ -7,10 +7,9 @@ import {
 } from '@message/kinds/serializer'
 import { proto, type Proto } from '@proto'
 
-export interface WaProtocolMessageEventLike<
-    TKey extends WaMessageKeyLike = WaMessageKeyLike
-> extends WaIncomingMessageLike {
-    readonly key: TKey
+export interface WaProtocolMessageEventLike<T extends WaMessageKeyLike = WaMessageKeyLike>
+    extends WaIncomingMessageLike {
+    readonly key: T
     readonly protocolMessage: Proto.Message.IProtocolMessage
 }
 
@@ -24,9 +23,7 @@ export interface WaRevokedMessageRef {
     readonly targetFromMe: boolean
 }
 
-export interface WaCachedAntiDeleteEntry<
-    TEvent extends WaIncomingMessageLike = WaIncomingMessageLike
-> {
+export interface WaCachedAntiDeleteEntry<T extends WaIncomingMessageLike = WaIncomingMessageLike> {
     readonly cacheKey: string
     readonly id: string
     readonly chatJid: string
@@ -34,8 +31,8 @@ export interface WaCachedAntiDeleteEntry<
     readonly fromMe: boolean
     readonly isGroup: boolean
     readonly cachedAtMs: number
-    readonly event: TEvent
-    readonly parsed: WaParsedMessage<TEvent['key']>
+    readonly event: T
+    readonly parsed: WaParsedMessage<T['key']>
 }
 
 export interface WaDetectedDeleteEvent<
@@ -126,9 +123,9 @@ export function extractRevokedMessageKey(
     }
 }
 
-export function createAntiDeleteCache<
-    TEvent extends WaIncomingMessageLike = WaIncomingMessageLike
->(options: WaAntiDeleteCacheOptions = {}): WaAntiDeleteCache<TEvent> {
+export function createAntiDeleteCache<T extends WaIncomingMessageLike = WaIncomingMessageLike>(
+    options: WaAntiDeleteCacheOptions = {}
+): WaAntiDeleteCache<T> {
     const maxEntries = Math.max(1, options.maxEntries ?? DEFAULT_MAX_ENTRIES)
     const ttlMs = Math.max(0, options.ttlMs ?? DEFAULT_TTL_MS)
     const includeFromMe = options.includeFromMe === true
@@ -136,10 +133,10 @@ export function createAntiDeleteCache<
     const serializeOptions = options.serializeOptions
     const now = options.now ?? (() => Date.now())
 
-    const byKey = new Map<string, WaCachedAntiDeleteEntry<TEvent>>()
+    const byKey = new Map<string, WaCachedAntiDeleteEntry<T>>()
     const keyById = new Map<string, string>()
 
-    const isExpired = (entry: WaCachedAntiDeleteEntry<TEvent>, currentMs: number): boolean =>
+    const isExpired = (entry: WaCachedAntiDeleteEntry<T>, currentMs: number): boolean =>
         ttlMs > 0 && currentMs - entry.cachedAtMs > ttlMs
 
     const removeEntry = (cacheKey: string): boolean => {
@@ -167,10 +164,7 @@ export function createAntiDeleteCache<
         return removed
     }
 
-    const getImpl = (
-        chatJid: string,
-        messageId: string
-    ): WaCachedAntiDeleteEntry<TEvent> | null => {
+    const getImpl = (chatJid: string, messageId: string): WaCachedAntiDeleteEntry<T> | null => {
         const directKey = makeCacheKey(chatJid, messageId)
         let entry = byKey.get(directKey)
         if (!entry) {
@@ -187,7 +181,7 @@ export function createAntiDeleteCache<
         return entry
     }
 
-    const rememberImpl = (event: TEvent): WaCachedAntiDeleteEntry<TEvent> | null => {
+    const rememberImpl = (event: T): WaCachedAntiDeleteEntry<T> | null => {
         if (!event.message || !event.key.id) return null
         if (event.message.protocolMessage) return null
         if (!includeFromMe && event.key.fromMe) return null
@@ -195,9 +189,9 @@ export function createAntiDeleteCache<
 
         pruneImpl()
 
-        const parsed = parseMessage(event, serializeOptions) as WaParsedMessage<TEvent['key']>
+        const parsed = parseMessage(event, serializeOptions) as WaParsedMessage<T['key']>
         const cacheKey = makeCacheKey(parsed.chatJid, parsed.id)
-        const entry: WaCachedAntiDeleteEntry<TEvent> = {
+        const entry: WaCachedAntiDeleteEntry<T> = {
             cacheKey,
             id: parsed.id,
             chatJid: parsed.chatJid,
@@ -224,7 +218,7 @@ export function createAntiDeleteCache<
 
     const consumeRevokeImpl = <TProtocol extends WaProtocolMessageEventLike>(
         event: TProtocol
-    ): WaDetectedDeleteEvent<TEvent, TProtocol> | null => {
+    ): WaDetectedDeleteEvent<T, TProtocol> | null => {
         const revoked = extractRevokedMessageKey(event)
         if (!revoked) return null
 
@@ -265,7 +259,7 @@ export function createAntiDeleteCache<
             return byKey.size
         },
         attach: <
-            TMessage extends TEvent = TEvent,
+            TMessage extends T = T,
             TProtocol extends WaProtocolMessageEventLike = WaProtocolMessageEventLike
         >(
             client: WaAntiDeleteAttachableClient<TMessage, TProtocol>,

@@ -29,7 +29,7 @@ function createGroupMetadataResponse(participants: readonly BinaryNode[]): Binar
     }
 }
 
-const SAMPLE_METADATA: WaGroupMetadata = {
+const SAMPLE_METADATA = {
     jid: '120363000000999@g.us',
     subject: 'Hidetag Test Group',
     participants: [
@@ -55,7 +55,7 @@ const SAMPLE_METADATA: WaGroupMetadata = {
             phoneNumber: '6283333333333@s.whatsapp.net'
         }
     ]
-}
+} as unknown as WaGroupMetadata
 
 test('collectGroupMentionJids handles adminsOnly, exclude, excludeSelf, preferPn, dedup', () => {
     assert.deepEqual(collectGroupMentionJids(SAMPLE_METADATA), [
@@ -158,7 +158,7 @@ test('group.sendHidetag sends text/media hidetags and reuses cached metadata', a
     )
     assert.equal(queryCount, 1)
     assert.equal(sent.length, 2)
-    assert.equal(sent[1].content.type, 'image')
+    assert.equal('type' in sent[1].content ? sent[1].content.type : null, 'image')
     assert.deepEqual(sent[1].options.mentions, ['300000000000002@lid'])
     assert.equal(sent[1].options.expirationSeconds, 86_400)
 
