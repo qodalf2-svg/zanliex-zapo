@@ -50,6 +50,14 @@ import type {
     WaClientPluginDefinition,
     WaClientPluginEventsFromPlugins
 } from '@client/plugins/types'
+import {
+    attachGracefulShutdown,
+    getHealthSnapshot,
+    type WaGracefulShutdownController,
+    type WaGracefulShutdownOptions,
+    type WaHealthSnapshot,
+    type WaHealthSnapshotOptions
+} from '@client/runtime/lifecycle'
 import type {
     WaClientEventMap,
     WaClientOptions,
@@ -104,6 +112,8 @@ class WaClientImpl extends EventEmitter {
     private readonly incomingHandlersDrainedWaiters: Array<() => void> = []
     private disposePlugins: (() => Promise<void>) | null = null
     private readonly pluginInstallInput!: WaClientPluginInstallInput
+    private readonly createdAtMs = Date.now()
+    private connectedAtMs: number | null = null
 
     /**
      * @param options Client configuration (store, transport, addons, history...).
@@ -182,6 +192,13 @@ class WaClientImpl extends EventEmitter {
                     'please upgrade zapo so the shipped default catches up.'
             )
             void this.runClientTooOldRecover()
+        })
+        this.on('connection', (event) => {
+            if (event.status === 'open') {
+                this.connectedAtMs = Date.now()
+            } else if (event.status === 'close') {
+                this.connectedAtMs = null
+            }
         })
         this.on('connection', (event) => {
             if (event.status !== 'open') return
@@ -724,6 +741,26 @@ class WaClientImpl extends EventEmitter {
     /** Creates a paced outbound send queue with rate limits, jitter, and optional typing. */
     public createSendQueue(options?: WaSendQueueOptions): WaSendQueue {
         return createSendQueue(this, options)
+    }
+
+    /** Returns a runtime health snapshot covering uptime, connection, RAM, queue, and crypto backend. */
+    public getHealth(options?: WaHealthSnapshotOptions): WaHealthSnapshot {
+        return getHealthSnapshot(this, {
+            startedAtMs: this.createdAtMs,
+            connectedAtMs: this.connectedAtMs,
+            ...options
+        })
+    }
+
+    /** Attaches SIGTERM/SIGINT graceful shutdown handlers to flush stores and close cleanly. */
+    public attachGracefulShutdown(
+        options?: WaGracefulShutdownOptions
+    ): WaGracefulShutdownController {
+        return attachGracefulShutdown(this, {
+            store: this.options.store,
+            logger: this.logger,
+            ...options
+        })
     }
 
     /** Auth client: pairing, credentials, registration state. */

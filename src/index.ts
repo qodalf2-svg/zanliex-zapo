@@ -733,3 +733,27 @@ export {
     type WaMemoryWatchdogStats,
     type WaNamedMemoryCacheTarget
 } from '@client/runtime/low-memory'
+export {
+    attachGracefulShutdown,
+    getHealthSnapshot,
+    type WaCryptoBackendKind,
+    type WaGracefulShutdownClientLike,
+    type WaGracefulShutdownController,
+    type WaGracefulShutdownOptions,
+    type WaHealthClientCredentialsLike,
+    type WaHealthClientLike,
+    type WaHealthClientStateLike,
+    type WaHealthConnectionSnapshot,
+    type WaHealthCryptoSnapshot,
+    type WaHealthMemorySnapshot,
+    type WaHealthReconnectSnapshot,
+    type WaHealthSnapshot,
+    type WaHealthSnapshotOptions,
+    type WaHealthStatus,
+    type WaShutdownProcessLike,
+    type WaShutdownReport,
+    type WaShutdownSendQueueLike,
+    type WaShutdownStepResult,
+    type WaShutdownStoppableLike,
+    type WaShutdownStoreLike
+} from '@client/runtime/lifecycle'

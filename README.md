@@ -91,6 +91,8 @@ await client.connect()
 - **Sticker EXIF builder** — zero-dependency WebP EXIF injection/reading (`addStickerExif`, `readStickerExif`, `stripStickerExif`, `client.message.sendSticker`) — see [`docs/sticker-exif.md`](docs/sticker-exif.md).
 - **LID / PN resolver & group admin helpers** — `client.resolveJid`, `resolvePn`, `resolveLid`, `client.group.isAdmin`, `isBotAdmin`, `getAdminStatus` — see [`docs/lid-pn-and-admin.md`](docs/lid-pn-and-admin.md).
 - **Decrypt recovery** — `decrypt_failure`, `decrypt_recovered`, `decrypt_giveup`, scope-aware reset, and per-peer cooldown — see [`docs/decrypt-recovery.md`](docs/decrypt-recovery.md).
+- **Low-memory profile & RSS watchdog** — container-aware RAM presets (`ultra`/`low`/`balanced`) and automatic cache trimming (`createLowMemoryProfile`, `createMemoryWatchdog`) — see [`docs/low-memory-profile.md`](docs/low-memory-profile.md).
+- **Graceful shutdown & health snapshot** — `SIGTERM`/`SIGINT` teardown (`client.attachGracefulShutdown`, `attachGracefulShutdown`) and runtime diagnostics (`client.getHealth`, `getHealthSnapshot`) — see [`docs/lifecycle-and-health.md`](docs/lifecycle-and-health.md).
 - **Zero `node_modules` single-file bundle** — build a standalone `dist/bundle/zapo.mjs` with built-in `node:sqlite` store and starter bot template (`npm run build:bundle`) — see [`docs/zero-node-modules.md`](docs/zero-node-modules.md).
 
 ## Development
