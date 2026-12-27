@@ -1,5 +1,6 @@
 dist
 packages/*/dist
+examples/zero-node-modules/lib/zapo.mjs
 .turbo
 node_modules
 .auth
