@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Add a clean, modular, strictly typed Baileys compatibility layer at `zanliex-zapo/baileys` (`src/baileys/`) powered by `WaClient` and built-in SQLite underneath:
+    - Socket facade: `makeWASocket`, `createBaileysSocket`, `sock.ev` (`on`/`off`/`once`/`process`), `sock.user`, `sock.ws.readyState`, `sock.client`, `sendMessage`, `relayMessage`, `readMessages`, `sendReceipt`, `sendPresenceUpdate`, `presenceSubscribe`, `groupMetadata`, `groupFetchAllParticipating`, `groupParticipantsUpdate`, `groupSettingUpdate`, `groupCreate`/`Leave`/`Invite*`, `profilePictureUrl`, `updateProfile*`, `onWhatsApp`, `updateBlockStatus`, `fetchBlocklist`, `newsletter*`, `requestPairingCode`, and `waUploadToServer`.
+    - Utilities: `useSqliteAuthState` / `useSingleFileAuthState`, `fetchLatestBaileysVersion`, `makeInMemoryStore`, `makeCacheableSignalKeyStore`, `DisconnectReason`, `Browsers`, `proto`, `S_WHATSAPP_NET`, JID & binary-node helpers, `getContentType`, `normalizeMessageContent`, `extractMessageContent`, `downloadContentFromMessage`, `downloadMediaMessage`, `generateWAMessageFromContent`, and `prepareWAMessageMedia`.
+- Update `scripts/optimize-dist.mjs` thin ESM wrapper generator to preserve explicit `default` exports (`import makeWASocket from 'zanliex-zapo/baileys'`) and export the Baileys compatibility helpers from the single-file bundle (`dist/bundle/zapo.mjs`).
+
 ## 1.1.0
 
 - Bundle SQLite persistence directly inside `zanliex-zapo` (`createSingleFileStore`, `createSqliteStore`, `openSqliteConnection`, and the `zanliex-zapo/sqlite` subpath) with zero mandatory runtime dependencies (`node:sqlite` on Node.js 22.13+, `bun:sqlite` on Bun, or optional `better-sqlite3` on Node.js 20.9–22.12).

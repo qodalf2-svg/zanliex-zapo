@@ -275,7 +275,8 @@ function emitThinEsmWrappers() {
         if (namedExports.length > 0) {
             lines.push(`export const {${namedExports.join(',')}}=m`)
         }
-        lines.push('export default m')
+        const hasExplicitDefault = Object.prototype.hasOwnProperty.call(mod, 'default')
+        lines.push(hasExplicitDefault ? 'export default m.default' : 'export default m')
 
         mkdirSync(path.dirname(esmPath), { recursive: true })
         writeFileSync(esmPath, `${lines.join('\n')}\n`, 'utf8')
