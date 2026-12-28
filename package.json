@@ -1,6 +1,6 @@
 {
     "name": "zanliex-zapo",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "High-performance WhatsApp Web TypeScript library (Zanliex fork of zapo-js)",
     "license": "MIT",
     "author": "Zanliex",
@@ -119,17 +119,6 @@
     },
     "files": [
         "dist",
-        "spec/abprops/index.js",
-        "spec/abprops/index.d.ts",
-        "spec/proto/index.js",
-        "spec/proto/index.d.ts",
-        "spec/mex/index.js",
-        "spec/mex/index.d.ts",
-        "spec/appstate/index.js",
-        "spec/appstate/index.d.ts",
-        "spec/version/version.json",
-        "spec/version/index.js",
-        "spec/version/index.d.ts",
         "scripts/check-node-version.cjs"
     ],
     "workspaces": [
@@ -150,7 +139,8 @@
         "build:esm": "tsc -p tsconfig.build.esm.json && tsc-alias -p tsconfig.build.esm.json",
         "build:types": "tsc -p tsconfig.build.types.json && tsc-alias -p tsconfig.build.types.json",
         "build:esm:finalize": "node ./scripts/finalize-esm-build.cjs --proto-bridge",
-        "build": "npm run clean && npm run build:cjs && npm run build:esm && npm run build:types && npm run build:esm:finalize",
+        "build:optimize": "node ./scripts/optimize-dist.mjs",
+        "build": "npm run clean && npm run build:cjs && npm run build:types && npm run build:optimize",
         "build:bundle": "node ./scripts/build-bundle.mjs",
         "build:packages": "turbo run build",
         "proto:generate": "node ./scripts/generate-proto.cjs",
