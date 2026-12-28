@@ -40,7 +40,13 @@ npm install pino pino-pretty
 > }
 > ```
 >
-> Then install only the add-ons you need (`@zapo-js/store-redis ioredis`, `@zapo-js/store-postgres pg`, `@zapo-js/store-mysql mysql2`, `@zapo-js/store-mongo mongodb`, `@zapo-js/media-utils sharp`, or `@zapo-js/native`). You do **not** need `@zapo-js/store-sqlite` — SQLite is built into `zanliex-zapo`.
+> Then install with `--legacy-peer-deps` (upstream `@zapo-js/store-*` packages declare `zapo-js@^1.13.0` as a peer dependency, which `zanliex-zapo` satisfies API-wise because it is forked from `zapo-js@1.14.0`):
+>
+> ```bash
+> npm install --legacy-peer-deps @zapo-js/store-redis ioredis
+> ```
+>
+> (Swap in `@zapo-js/store-postgres pg`, `@zapo-js/store-mysql mysql2`, `@zapo-js/store-mongo mongodb`, `@zapo-js/media-utils sharp`, or `@zapo-js/native` as needed.) You do **not** need `@zapo-js/store-sqlite` — SQLite is built into `zanliex-zapo`.
 
 ## Quick Start
 
