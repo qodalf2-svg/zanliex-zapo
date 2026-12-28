@@ -1,0 +1,50 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in zanliex-zapo
+title: 'fix: '
+labels: ['bug']
+body:
+    - type: textarea
+      id: description
+      attributes:
+          label: Describe the bug
+          description: A clear and concise description of what went wrong.
+      validations:
+          required: true
+    - type: input
+      id: version
+      attributes:
+          label: zanliex-zapo version
+          placeholder: e.g. 1.2.1
+      validations:
+          required: true
+    - type: input
+      id: runtime
+      attributes:
+          label: Runtime & OS
+          placeholder: e.g. Node.js 22.14.0 on Ubuntu 24.04
+      validations:
+          required: true
+    - type: dropdown
+      id: api
+      attributes:
+          label: Entrypoint used
+          options:
+              - zanliex-zapo (WaClient)
+              - zanliex-zapo/socket (makeWASocket / createSocket)
+              - dist/bundle/zapo.mjs (Single-file bundle)
+              - Other subpath
+      validations:
+          required: true
+    - type: textarea
+      id: repro
+      attributes:
+          label: Reproduction steps / minimal snippet
+          render: ts
+      validations:
+          required: true
+    - type: textarea
+      id: logs
+      attributes:
+          label: Error logs
+          description: Paste relevant stack traces (redact auth credentials and phone numbers).
+          render: shell

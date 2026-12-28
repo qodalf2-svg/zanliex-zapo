@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+    - name: WhatsApp Channel — zanliex fomo dev dev an
+      url: https://whatsapp.com/channel/0029Vb9noMi1dAwBYFjvAx26
+      about: Release announcements, scrapers, bot updates, and dev experiments
+    - name: Documentation Hub
+      url: https://github.com/qodalf2-svg/zanliex-zapo/blob/main/docs/README.md
+      about: Browse all guides for WaClient, zanliex-zapo/socket, SQLite, and helpers
+    - name: Contact Maintainer (WhatsApp)
+      url: https://wa.me/6285933887116
+      about: Reach Fauzan (Zanliex) directly on WhatsApp
