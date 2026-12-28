@@ -5,10 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 
+import type { WaClient } from '@client/WaClient'
+import type { Proto } from '@proto'
+import { WA_DISCONNECT_REASONS } from '@protocol/stream'
 import makeWASocket, {
     areJidsSameUser,
     Browsers,
-    createBaileysSocket,
+    createSocket,
     DisconnectReason,
     extractMessageContent,
     generateMessageID,
@@ -38,10 +41,7 @@ import makeWASocket, {
     S_WHATSAPP_NET,
     translateAnyMessageContent,
     useSqliteAuthState
-} from '@baileys'
-import type { WaClient } from '@client/WaClient'
-import type { Proto } from '@proto'
-import { WA_DISCONNECT_REASONS } from '@protocol/stream'
+} from '@socket'
 import type { BinaryNode } from '@transport/types'
 
 interface MockCall {
@@ -239,7 +239,7 @@ function createMockClient() {
     }
 }
 
-test('JID and binary node helpers behave like Baileys utilities', () => {
+test('JID and binary node helpers normalize, decode, encode, and traverse nodes', () => {
     assert.equal(S_WHATSAPP_NET, '@s.whatsapp.net')
     assert.deepEqual(jidDecode('6281234567890:12@s.whatsapp.net'), {
         user: '6281234567890',
@@ -408,9 +408,9 @@ test('translateAnyMessageContent covers standard, media, interactive, and newsle
     assert.deepEqual(nlAction.content, { type: 'text', text: 'Channel post' })
 })
 
-test('createBaileysSocket bridges events and delegates socket methods cleanly', async () => {
+test('createSocket bridges events and delegates socket methods cleanly', async () => {
     const { client, emitter, calls, setConnected } = createMockClient()
-    const sock = createBaileysSocket(client)
+    const sock = createSocket(client)
 
     assert.equal(sock.user?.id, '6281234567890:1@s.whatsapp.net')
     assert.equal(sock.ws.readyState, 3)
@@ -529,7 +529,7 @@ test('disconnect reason mapping, Browsers, useSqliteAuthState, and makeInMemoryS
     assert.equal(Browsers.ubuntu('Chrome')[0], 'Ubuntu')
     assert.equal(typeof makeWASocket, 'function')
 
-    const tempDir = mkdtempSync(join(tmpdir(), 'zapo-baileys-test-'))
+    const tempDir = mkdtempSync(join(tmpdir(), 'zapo-socket-test-'))
     try {
         const dbPath = join(tempDir, 'auth.sqlite')
         const { state, saveCreds, close } = useSqliteAuthState(dbPath, 'test-session')

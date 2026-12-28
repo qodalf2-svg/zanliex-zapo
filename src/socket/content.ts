@@ -1,13 +1,3 @@
-import { resolveBaileysMediaInput } from '@baileys/message'
-import type {
-    AnyMessageContent,
-    BaileysButtonInput,
-    BaileysInteractiveButtonInput,
-    BaileysListSection,
-    MiscMessageGenerationOptions,
-    WAMessage,
-    WAMessageKey
-} from '@baileys/types'
 import type { WaSendMessageOptions } from '@client/types'
 import type { WaQuoteRef, WaSendContextInfo } from '@message/context-info'
 import type { WaSendAlbumInput } from '@message/kinds/album'
@@ -16,6 +6,16 @@ import type { WaInteractiveButtonInput, WaSendInteractiveInput } from '@message/
 import type { WaSendListInput } from '@message/kinds/message-builder'
 import type { WaMessageKey, WaSendMessageContent } from '@message/types'
 import { isNewsletterJid, normalizeRecipientJid } from '@protocol/jid'
+import { resolveSocketMediaInput } from '@socket/message'
+import type {
+    AnyMessageContent,
+    MiscMessageGenerationOptions,
+    WAMessage,
+    WAMessageKey,
+    WaSocketButtonInput,
+    WaSocketInteractiveButtonInput,
+    WaSocketListSection
+} from '@socket/types'
 
 export type TranslatedSendAction =
     | {
@@ -112,7 +112,7 @@ function buildBaseSendOptions(
 }
 
 function mapButtonsToInteractive(
-    buttons: readonly BaileysButtonInput[]
+    buttons: readonly WaSocketButtonInput[]
 ): readonly WaInteractiveButtonInput[] {
     return buttons.map((button, index) => {
         const text =
@@ -126,7 +126,7 @@ function mapButtonsToInteractive(
 }
 
 function mapInteractiveButtons(
-    buttons: readonly BaileysInteractiveButtonInput[]
+    buttons: readonly WaSocketInteractiveButtonInput[]
 ): readonly WaInteractiveButtonInput[] {
     return buttons.map((button, index) => {
         if (button.type === 'url' && button.url) {
@@ -180,7 +180,7 @@ function mapInteractiveButtons(
     })
 }
 
-function mapListSections(sections: readonly BaileysListSection[]): WaSendListInput['sections'] {
+function mapListSections(sections: readonly WaSocketListSection[]): WaSendListInput['sections'] {
     return sections.map((section) => ({
         ...(section.title ? { title: section.title } : {}),
         rows: section.rows.map((row, idx) => ({
@@ -367,7 +367,7 @@ export async function translateAnyMessageContent(
     }
 
     if (content.image !== undefined) {
-        const media = await resolveBaileysMediaInput(content.image)
+        const media = await resolveSocketMediaInput(content.image)
         const jpegThumbnail = toThumbnailBytes(content.jpegThumbnail)
         return wrap({
             type: 'image',
@@ -379,7 +379,7 @@ export async function translateAnyMessageContent(
     }
 
     if (content.video !== undefined) {
-        const media = await resolveBaileysMediaInput(content.video)
+        const media = await resolveSocketMediaInput(content.video)
         const jpegThumbnail = toThumbnailBytes(content.jpegThumbnail)
         return wrap({
             type: content.ptv ? 'ptv' : 'video',
@@ -393,7 +393,7 @@ export async function translateAnyMessageContent(
     }
 
     if (content.audio !== undefined) {
-        const media = await resolveBaileysMediaInput(content.audio)
+        const media = await resolveSocketMediaInput(content.audio)
         return wrap({
             type: 'audio',
             media,
@@ -405,7 +405,7 @@ export async function translateAnyMessageContent(
     }
 
     if (content.document !== undefined) {
-        const media = await resolveBaileysMediaInput(content.document)
+        const media = await resolveSocketMediaInput(content.document)
         const jpegThumbnail = toThumbnailBytes(content.jpegThumbnail)
         return wrap({
             type: 'document',
@@ -418,7 +418,7 @@ export async function translateAnyMessageContent(
     }
 
     if (content.sticker !== undefined) {
-        const media = await resolveBaileysMediaInput(content.sticker)
+        const media = await resolveSocketMediaInput(content.sticker)
         const hasExif =
             content.exif !== undefined ||
             content.packName !== undefined ||
@@ -448,5 +448,5 @@ export async function translateAnyMessageContent(
         })
     }
 
-    throw new Error('unsupported Baileys message content payload')
+    throw new Error('unsupported socket message content payload')
 }

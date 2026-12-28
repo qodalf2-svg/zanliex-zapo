@@ -60,7 +60,7 @@ async function main() {
     const entryContents = [
         "export * from './src/index.ts'",
         "export * from './src/store/sqlite/index.ts'",
-        "export { Browsers, DisconnectReason, S_WHATSAPP_NET, WAMessageStatus, WAMessageStubType, areJidsSameUser, createBaileysSocket, downloadContentFromMessage, extractMessageContent, fetchLatestBaileysVersion, generateMessageID, generateMessageIDV2, generateWAMessageFromContent, getAllBinaryNodeChildren, getBinaryNodeChild, getBinaryNodeChildBuffer, getBinaryNodeChildString, getBinaryNodeChildUInt, getBinaryNodeChildren, getContentType, isJidBroadcast, isJidGroup, isJidMetaAi, isJidNewsletter, isJidStatusBroadcast, isJidUser, isLidUser, jidDecode, jidEncode, jidNormalizedUser, makeCacheableSignalKeyStore, makeInMemoryStore, makeWASocket, normalizeMessageContent, prepareWAMessageMedia, useSingleFileAuthState, useSqliteAuthState } from './src/baileys/index.ts'",
+        "export { Browsers, DisconnectReason, S_WHATSAPP_NET, WAMessageStatus, WAMessageStubType, areJidsSameUser, createSocket, downloadContentFromMessage, extractMessageContent, fetchLatestWaVersion, generateMessageID, generateMessageIDV2, generateWAMessageFromContent, getAllBinaryNodeChildren, getBinaryNodeChild, getBinaryNodeChildBuffer, getBinaryNodeChildString, getBinaryNodeChildUInt, getBinaryNodeChildren, getContentType, isJidBroadcast, isJidGroup, isJidMetaAi, isJidNewsletter, isJidStatusBroadcast, isJidUser, isLidUser, jidDecode, jidEncode, jidNormalizedUser, makeCacheableSignalKeyStore, makeInMemoryStore, makeWASocket, normalizeMessageContent, prepareWAMessageMedia, useSingleFileAuthState, useSqliteAuthState } from './src/socket/index.ts'",
         "export { default as BundledWebSocket } from 'ws'"
     ].join('\n')
 

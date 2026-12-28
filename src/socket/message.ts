@@ -1,18 +1,18 @@
 import { randomBytes } from 'node:crypto'
 import type { Readable } from 'node:stream'
 
-import type {
-    BaileysMediaInput,
-    BaileysMediaType,
-    DownloadableMessage,
-    WaMediaUploadFunction,
-    WAMessage
-} from '@baileys/types'
 import { downloadMediaMessage as zapoDownloadMediaMessage } from '@client/media'
 import type { WaDownloadMediaOptions } from '@client/types'
 import { WaMediaTransferClient } from '@media/transfer/WaMediaTransferClient'
 import type { MediaCryptoType } from '@media/types'
 import { proto, type Proto } from '@proto'
+import type {
+    DownloadableMessage,
+    WaMediaUploadFunction,
+    WAMessage,
+    WaSocketMediaInput,
+    WaSocketMediaType
+} from '@socket/types'
 import { readAllBytes } from '@util/bytes'
 import { longToNumber } from '@util/primitives'
 
@@ -89,7 +89,7 @@ export function generateMessageIDV2(userId?: string): string {
     return `3EB0${suffix.toUpperCase()}${randomBytes(8).toString('hex').toUpperCase()}`
 }
 
-function mapMediaCryptoType(type: BaileysMediaType): MediaCryptoType {
+function mapMediaCryptoType(type: WaSocketMediaType): MediaCryptoType {
     switch (type) {
         case 'image':
         case 'thumbnail-link':
@@ -112,7 +112,7 @@ function mapMediaCryptoType(type: BaileysMediaType): MediaCryptoType {
 
 export async function downloadContentFromMessage(
     media: DownloadableMessage,
-    type: BaileysMediaType,
+    type: WaSocketMediaType,
     options: WaDownloadMediaOptions & { readonly transfer?: WaMediaTransferClient } = {}
 ): Promise<Readable> {
     if (!media || (!media.directPath && !media.url)) {
@@ -202,8 +202,8 @@ export function generateWAMessageFromContent(
     }
 }
 
-export async function resolveBaileysMediaInput(
-    input: BaileysMediaInput
+export async function resolveSocketMediaInput(
+    input: WaSocketMediaInput
 ): Promise<Uint8Array | Readable | string> {
     if (input instanceof Uint8Array) {
         return input
@@ -242,11 +242,11 @@ export async function resolveBaileysMediaInput(
 
 export async function prepareWAMessageMedia(
     message: {
-        readonly image?: BaileysMediaInput
-        readonly video?: BaileysMediaInput
-        readonly audio?: BaileysMediaInput
-        readonly document?: BaileysMediaInput
-        readonly sticker?: BaileysMediaInput
+        readonly image?: WaSocketMediaInput
+        readonly video?: WaSocketMediaInput
+        readonly audio?: WaSocketMediaInput
+        readonly document?: WaSocketMediaInput
+        readonly sticker?: WaSocketMediaInput
         readonly mimetype?: string
         readonly fileName?: string
         readonly caption?: string
@@ -256,7 +256,7 @@ export async function prepareWAMessageMedia(
     },
     options: {
         readonly upload: WaMediaUploadFunction
-        readonly mediaTypeOverride?: BaileysMediaType
+        readonly mediaTypeOverride?: WaSocketMediaType
     }
 ): Promise<Proto.IMessage> {
     const entries: readonly (readonly [
@@ -273,7 +273,7 @@ export async function prepareWAMessageMedia(
     for (const [kind, defaultMime] of entries) {
         const media = message[kind]
         if (media === undefined) continue
-        const resolved = await resolveBaileysMediaInput(media)
+        const resolved = await resolveSocketMediaInput(media)
         const mimetype = message.mimetype ?? defaultMime
         const uploaded = await options.upload(resolved, {
             mediaType: options.mediaTypeOverride ?? kind,

@@ -1,24 +1,3 @@
-import { translateAnyMessageContent } from '@baileys/content'
-import {
-    bindBaileysEvents,
-    createBaileysEventEmitter,
-    credentialsToSocketUser
-} from '@baileys/events'
-import { resolveBaileysMediaInput } from '@baileys/message'
-import type {
-    AnyMessageContent,
-    BaileysAuthState,
-    BaileysCompatSocket,
-    BaileysGroupMetadata,
-    BaileysSocketConfig,
-    BaileysSocketUser,
-    GroupSettingUpdate,
-    MiscMessageGenerationOptions,
-    ParticipantAction,
-    WAMessage,
-    WAMessageKey,
-    WAPresence
-} from '@baileys/types'
 import type { WaGroupMetadata } from '@client/coordinators/WaGroupCoordinator'
 import type { WaUploadMediaType } from '@client/coordinators/WaMessageCoordinator'
 import { WaClient } from '@client/WaClient'
@@ -27,11 +6,28 @@ import type { Proto } from '@proto'
 import { WA_DEFAULTS } from '@protocol/constants'
 import { normalizeRecipientJid } from '@protocol/jid'
 import { WA_READY_STATES } from '@protocol/stream'
+import { translateAnyMessageContent } from '@socket/content'
+import { bindSocketEvents, createSocketEventEmitter, credentialsToSocketUser } from '@socket/events'
+import { resolveSocketMediaInput } from '@socket/message'
+import type {
+    AnyMessageContent,
+    GroupSettingUpdate,
+    MiscMessageGenerationOptions,
+    ParticipantAction,
+    WAMessage,
+    WAMessageKey,
+    WAPresence,
+    WaSocket,
+    WaSocketAuthState,
+    WaSocketConfig,
+    WaSocketGroupMetadata,
+    WaSocketUser
+} from '@socket/types'
 import { createStore } from '@store/createStore'
 import type { BinaryNode } from '@transport/types'
 import { readAllBytes } from '@util/bytes'
 
-function toBaileysGroupMetadata(meta: WaGroupMetadata): BaileysGroupMetadata {
+function toSocketGroupMetadata(meta: WaGroupMetadata): WaSocketGroupMetadata {
     return {
         id: meta.jid,
         subject: meta.subject,
@@ -75,14 +71,14 @@ function mapUploadType(type: string): WaUploadMediaType {
     }
 }
 
-export function createBaileysSocket(
+export function createSocket(
     client: WaClient,
-    options: { readonly authState?: BaileysAuthState } = {}
-): BaileysCompatSocket {
-    const ev = createBaileysEventEmitter()
+    options: { readonly authState?: WaSocketAuthState } = {}
+): WaSocket {
+    const ev = createSocketEventEmitter()
     let tagCounter = 0
 
-    const syncUser = (): BaileysSocketUser | undefined => {
+    const syncUser = (): WaSocketUser | undefined => {
         const user = credentialsToSocketUser(client.getCredentials())
         if (user && options.authState) {
             options.authState.creds.me = { ...user }
@@ -91,14 +87,14 @@ export function createBaileysSocket(
         return user
     }
 
-    const unbindEvents = bindBaileysEvents(client, ev, (credentials) => {
+    const unbindEvents = bindSocketEvents(client, ev, (credentials) => {
         if (options.authState) {
             options.authState.creds.me = credentialsToSocketUser(credentials)
             options.authState.creds.registered = Boolean(credentials.meJid)
         }
     })
 
-    const socket: BaileysCompatSocket = {
+    const socket: WaSocket = {
         client,
         ev,
         authState: options.authState,
@@ -232,12 +228,12 @@ export function createBaileysSocket(
         },
         presenceSubscribe: (toJid) => client.presence.subscribe(toJid),
         groupMetadata: async (jid) =>
-            toBaileysGroupMetadata(await client.group.queryGroupMetadata(jid)),
+            toSocketGroupMetadata(await client.group.queryGroupMetadata(jid)),
         groupFetchAllParticipating: async () => {
             const groups = await client.group.queryAllGroups()
-            const record: Record<string, BaileysGroupMetadata> = {}
+            const record: Record<string, WaSocketGroupMetadata> = {}
             for (let i = 0; i < groups.length; i += 1) {
-                const mapped = toBaileysGroupMetadata(groups[i])
+                const mapped = toSocketGroupMetadata(groups[i])
                 record[mapped.id] = mapped
             }
             return record
@@ -272,7 +268,7 @@ export function createBaileysSocket(
             return client.group.setSetting(jid, 'restrict', false)
         },
         groupCreate: async (subject, participants) =>
-            toBaileysGroupMetadata(await client.group.createGroup(subject, participants)),
+            toSocketGroupMetadata(await client.group.createGroup(subject, participants)),
         groupLeave: (jid) => client.group.leaveGroup([jid]),
         groupInviteCode: (jid) => client.group.queryInviteCode(jid),
         groupRevokeInvite: async (jid) => (await client.group.revokeInvite(jid)).code,
@@ -286,7 +282,7 @@ export function createBaileysSocket(
             return pic.url
         },
         updateProfilePicture: async (jid, content) => {
-            const resolved = await resolveBaileysMediaInput(content)
+            const resolved = await resolveSocketMediaInput(content)
             const bytes =
                 resolved instanceof Uint8Array
                     ? resolved
@@ -371,7 +367,7 @@ export function createBaileysSocket(
     return socket
 }
 
-export function makeWASocket(config: BaileysSocketConfig = {}): BaileysCompatSocket {
+export function makeWASocket(config: WaSocketConfig = {}): WaSocket {
     const store =
         config.auth?.store ??
         config.store ??
@@ -408,7 +404,7 @@ export function makeWASocket(config: BaileysSocketConfig = {}): BaileysCompatSoc
         logger
     )
 
-    const socket = createBaileysSocket(client, { authState: config.auth })
+    const socket = createSocket(client, { authState: config.auth })
 
     if (config.autoConnect !== false) {
         void client.connect().catch((err: unknown) => {

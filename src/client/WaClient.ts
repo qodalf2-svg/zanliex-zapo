@@ -788,7 +788,7 @@ class WaClientImpl extends EventEmitter {
 
     /**
      * Requests an 8-character link-code pairing token (random or custom, e.g. 'ZANXZAPO').
-     * Supports Baileys-style `(phone, customCode)`, options object, or `(phone, showPush, customCode)`.
+     * Supports 2-argument `(phone, customCode)`, options object, or `(phone, showPush, customCode)`.
      */
     public requestPairingCode(
         phoneNumber: string,

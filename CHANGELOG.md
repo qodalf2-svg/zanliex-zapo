@@ -1,11 +1,15 @@
 # Changelog
 
+## 1.2.1
+
+- Rename the high-level modular socket facade subpath to `zanliex-zapo/socket` (`src/socket/`) with pure `zanliex-zapo` naming (`createSocket`, `fetchLatestWaVersion`, `Browsers.zapo`, `WaSocket*` types, and `docs/socket-api.md`).
+
 ## 1.2.0
 
-- Add a clean, modular, strictly typed Baileys compatibility layer at `zanliex-zapo/baileys` (`src/baileys/`) powered by `WaClient` and built-in SQLite underneath:
-    - Socket facade: `makeWASocket`, `createBaileysSocket`, `sock.ev` (`on`/`off`/`once`/`process`), `sock.user`, `sock.ws.readyState`, `sock.client`, `sendMessage`, `relayMessage`, `readMessages`, `sendReceipt`, `sendPresenceUpdate`, `presenceSubscribe`, `groupMetadata`, `groupFetchAllParticipating`, `groupParticipantsUpdate`, `groupSettingUpdate`, `groupCreate`/`Leave`/`Invite*`, `profilePictureUrl`, `updateProfile*`, `onWhatsApp`, `updateBlockStatus`, `fetchBlocklist`, `newsletter*`, `requestPairingCode`, and `waUploadToServer`.
-    - Utilities: `useSqliteAuthState` / `useSingleFileAuthState`, `fetchLatestBaileysVersion`, `makeInMemoryStore`, `makeCacheableSignalKeyStore`, `DisconnectReason`, `Browsers`, `proto`, `S_WHATSAPP_NET`, JID & binary-node helpers, `getContentType`, `normalizeMessageContent`, `extractMessageContent`, `downloadContentFromMessage`, `downloadMediaMessage`, `generateWAMessageFromContent`, and `prepareWAMessageMedia`.
-- Update `scripts/optimize-dist.mjs` thin ESM wrapper generator to preserve explicit `default` exports (`import makeWASocket from 'zanliex-zapo/baileys'`) and export the Baileys compatibility helpers from the single-file bundle (`dist/bundle/zapo.mjs`).
+- Add a clean, modular, strictly typed high-level socket facade powered by `WaClient` and built-in SQLite underneath:
+    - Socket facade: `makeWASocket`, `createSocket`, `sock.ev` (`on`/`off`/`once`/`process`), `sock.user`, `sock.ws.readyState`, `sock.client`, `sendMessage`, `relayMessage`, `readMessages`, `sendReceipt`, `sendPresenceUpdate`, `presenceSubscribe`, `groupMetadata`, `groupFetchAllParticipating`, `groupParticipantsUpdate`, `groupSettingUpdate`, `groupCreate`/`Leave`/`Invite*`, `profilePictureUrl`, `updateProfile*`, `onWhatsApp`, `updateBlockStatus`, `fetchBlocklist`, `newsletter*`, `requestPairingCode`, and `waUploadToServer`.
+    - Utilities: `useSqliteAuthState` / `useSingleFileAuthState`, `fetchLatestWaVersion`, `makeInMemoryStore`, `makeCacheableSignalKeyStore`, `DisconnectReason`, `Browsers`, `proto`, `S_WHATSAPP_NET`, JID & binary-node helpers, `getContentType`, `normalizeMessageContent`, `extractMessageContent`, `downloadContentFromMessage`, `downloadMediaMessage`, `generateWAMessageFromContent`, and `prepareWAMessageMedia`.
+- Update `scripts/optimize-dist.mjs` thin ESM wrapper generator to preserve explicit `default` exports (`import makeWASocket from 'zanliex-zapo/socket'`) and export the socket facade helpers from the single-file bundle (`dist/bundle/zapo.mjs`).
 
 ## 1.1.0
 

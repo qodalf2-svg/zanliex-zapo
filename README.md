@@ -103,7 +103,7 @@ await client.connect()
 
 ## Features
 
-- **Baileys compatibility layer (`zanliex-zapo/baileys`)** — clean, modular, strictly typed Baileys-style facade (`makeWASocket`, `createBaileysSocket`, `useSqliteAuthState`, `DisconnectReason`, `downloadContentFromMessage`, `getContentType`, `normalizeMessageContent`, `jidNormalizedUser`, `relayMessage`, `groupMetadata`, `newsletter*`, and `ev.process`) powered by `WaClient` underneath — see [`docs/baileys-compat.md`](docs/baileys-compat.md).
+- **Modular Socket API (`zanliex-zapo/socket`)** — clean, strictly typed, zero-spaghetti socket facade (`makeWASocket`, `createSocket`, `useSqliteAuthState`, `DisconnectReason`, `downloadContentFromMessage`, `getContentType`, `normalizeMessageContent`, `jidNormalizedUser`, `relayMessage`, `groupMetadata`, `newsletter*`, and `ev.process`) powered by `WaClient` underneath — see [`docs/socket-api.md`](docs/socket-api.md).
 - **Built-in SQLite store** — zero-dependency persistent auth, Signal, and optional mailbox storage via `createSingleFileStore`, `createSqliteStore`, and `zanliex-zapo/sqlite` (`node:sqlite`, `bun:sqlite`, or optional `better-sqlite3`).
 - **Inbound message guard** — deduplicate replays across reconnects and set user and group cooldowns with bounded memory. See [Inbound message guard](docs/inbound-guard.md).
 - **Status package builder** — group status, audience markers, and status mentions (`client.status.sendGroupStatus`, `client.status.send`).

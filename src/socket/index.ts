@@ -1,15 +1,15 @@
-import { makeWASocket } from '@baileys/socket'
+import { makeWASocket } from '@socket/socket'
 
 export {
-    fetchLatestBaileysVersion,
+    fetchLatestWaVersion,
     makeCacheableSignalKeyStore,
     makeInMemoryStore,
     useSingleFileAuthState,
     useSqliteAuthState,
-    type BaileysInMemoryStore,
-    type BaileysInMemoryStoreOptions,
+    type WaInMemoryStore,
+    type WaInMemoryStoreOptions,
     type UseSqliteAuthStateResult
-} from '@baileys/auth'
+} from '@socket/auth'
 export {
     Browsers,
     DisconnectReason,
@@ -19,14 +19,14 @@ export {
     WAMessageStatus,
     WAMessageStubType,
     type DisconnectReasonCode
-} from '@baileys/constants'
-export { translateAnyMessageContent, type TranslatedSendAction } from '@baileys/content'
+} from '@socket/constants'
+export { translateAnyMessageContent, type TranslatedSendAction } from '@socket/content'
 export {
-    bindBaileysEvents,
-    createBaileysEventEmitter,
+    bindSocketEvents,
+    createSocketEventEmitter,
     credentialsToSocketUser,
     incomingEventToWAMessage
-} from '@baileys/events'
+} from '@socket/events'
 export {
     areJidsSameUser,
     getAllBinaryNodeChildren,
@@ -46,7 +46,7 @@ export {
     jidEncode,
     jidNormalizedUser,
     type FullJid
-} from '@baileys/jid'
+} from '@socket/jid'
 export {
     downloadContentFromMessage,
     downloadMediaMessage,
@@ -58,28 +58,28 @@ export {
     getContentType,
     normalizeMessageContent,
     prepareWAMessageMedia,
-    resolveBaileysMediaInput
-} from '@baileys/message'
-export { createBaileysSocket, makeWASocket } from '@baileys/socket'
+    resolveSocketMediaInput
+} from '@socket/message'
+export { createSocket, makeWASocket } from '@socket/socket'
 export type {
     AnyMessageContent,
-    BaileysAuthState,
-    BaileysButtonInput,
-    BaileysCompatSocket,
-    BaileysContact,
-    BaileysEventEmitter,
-    BaileysEventKey,
-    BaileysEventMap,
-    BaileysGroupMetadata,
-    BaileysGroupParticipant,
-    BaileysInteractiveButtonInput,
-    BaileysLastDisconnect,
-    BaileysListSection,
-    BaileysMediaInput,
-    BaileysMediaType,
-    BaileysSocketConfig,
-    BaileysSocketUser,
-    BaileysUploadResult,
+    WaSocketAuthState,
+    WaSocketButtonInput,
+    WaSocket,
+    WaSocketContact,
+    WaSocketEventEmitter,
+    WaSocketEventKey,
+    WaSocketEventMap,
+    WaSocketGroupMetadata,
+    WaSocketGroupParticipant,
+    WaSocketInteractiveButtonInput,
+    WaSocketLastDisconnect,
+    WaSocketListSection,
+    WaSocketMediaInput,
+    WaSocketMediaType,
+    WaSocketConfig,
+    WaSocketUser,
+    WaSocketUploadResult,
     CallUpdateEvent,
     ConnectionState,
     DownloadableMessage,
@@ -96,6 +96,6 @@ export type {
     WAMessageKey,
     WaMediaUploadFunction,
     WAPresence
-} from '@baileys/types'
+} from '@socket/types'
 
 export default makeWASocket

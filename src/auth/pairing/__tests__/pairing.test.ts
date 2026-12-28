@@ -559,7 +559,7 @@ test('custom pairing code helpers normalize, format, validate, and generate 8-ch
     assert.throws(() => normalizePairingPhoneNumber('---'), /empty after normalization/)
 })
 
-test('requestPairingCode supports Baileys 2-arg custom code, options object, and reconnect re-arm', async () => {
+test('requestPairingCode supports 2-arg custom code, options object, and reconnect re-arm', async () => {
     const ctx = await setupLinkCode()
 
     const code = await ctx.flow.requestPairingCode('6281234567890', 'zanx-zapo')

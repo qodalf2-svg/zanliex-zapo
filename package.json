@@ -1,6 +1,6 @@
 {
     "name": "zanliex-zapo",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "description": "High-performance WhatsApp Web TypeScript library (Zanliex fork of zapo-js)",
     "license": "MIT",
     "author": "Zanliex",
@@ -91,11 +91,11 @@
             "import": "./dist/esm/store/sqlite/index.js",
             "default": "./dist/store/sqlite/index.js"
         },
-        "./baileys": {
-            "types": "./dist/baileys/index.d.ts",
-            "require": "./dist/baileys/index.js",
-            "import": "./dist/esm/baileys/index.js",
-            "default": "./dist/baileys/index.js"
+        "./socket": {
+            "types": "./dist/socket/index.d.ts",
+            "require": "./dist/socket/index.js",
+            "import": "./dist/esm/socket/index.js",
+            "default": "./dist/socket/index.js"
         },
         "./transport": {
             "types": "./dist/transport/index.d.ts",

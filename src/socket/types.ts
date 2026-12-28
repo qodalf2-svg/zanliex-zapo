@@ -15,7 +15,7 @@ import type { Proto } from '@proto'
 import type { WaStore } from '@store/types'
 import type { BinaryNode } from '@transport/types'
 
-export type BaileysMediaInput =
+export type WaSocketMediaInput =
     | Uint8Array
     | Buffer
     | ArrayBuffer
@@ -48,7 +48,7 @@ export interface LongLike {
     toNumber(): number
 }
 
-export type BaileysMediaType =
+export type WaSocketMediaType =
     | 'image'
     | 'video'
     | 'audio'
@@ -77,14 +77,14 @@ export type ParticipantAction = 'add' | 'remove' | 'promote' | 'demote'
 
 export type GroupSettingUpdate = 'announcement' | 'not_announcement' | 'locked' | 'unlocked'
 
-export interface BaileysGroupParticipant {
+export interface WaSocketGroupParticipant {
     id: string
     lid?: string
     phoneNumber?: string
     admin: 'admin' | 'superadmin' | null
 }
 
-export interface BaileysGroupMetadata {
+export interface WaSocketGroupMetadata {
     id: string
     subject: string
     subjectOwner?: string
@@ -102,10 +102,10 @@ export interface BaileysGroupMetadata {
     isCommunityAnnounce?: boolean
     linkedParent?: string
     addressingMode?: 'lid' | 'pn'
-    participants: BaileysGroupParticipant[]
+    participants: WaSocketGroupParticipant[]
 }
 
-export interface BaileysContact {
+export interface WaSocketContact {
     id: string
     name?: string
     notify?: string
@@ -113,7 +113,7 @@ export interface BaileysContact {
     lid?: string
 }
 
-export interface BaileysAuthState {
+export interface WaSocketAuthState {
     readonly store: WaStore
     readonly sessionId: string
     readonly creds: {
@@ -127,14 +127,14 @@ export interface BaileysAuthState {
     readonly close?: () => Promise<void>
 }
 
-export interface BaileysLastDisconnect {
+export interface WaSocketLastDisconnect {
     readonly error: Error & { readonly output: { readonly statusCode: number } }
     readonly date: Date
 }
 
 export interface ConnectionState {
     readonly connection?: 'open' | 'connecting' | 'close'
-    readonly lastDisconnect?: BaileysLastDisconnect
+    readonly lastDisconnect?: WaSocketLastDisconnect
     readonly isNewLogin?: boolean
     readonly qr?: string
     readonly receivedPendingNotifications?: boolean
@@ -190,30 +190,30 @@ export interface CallUpdateEvent {
     readonly groupJid?: string
 }
 
-export interface BaileysEventMap {
+export interface WaSocketEventMap {
     'connection.update': ConnectionState
     'creds.update': WaAuthCredentials | Record<string, unknown>
     'messages.upsert': MessagesUpsertEvent
     'messages.update': MessageUpdateEvent[]
     'message-receipt.update': MessageReceiptUpdateEvent[]
     'group-participants.update': GroupParticipantsUpdateEvent
-    'groups.update': Partial<BaileysGroupMetadata>[]
+    'groups.update': Partial<WaSocketGroupMetadata>[]
     'presence.update': PresenceUpdateEvent
     call: CallUpdateEvent[]
 }
 
-export type BaileysEventKey = keyof BaileysEventMap
+export type WaSocketEventKey = keyof WaSocketEventMap
 
-export interface BaileysEventEmitter {
-    on<K extends BaileysEventKey>(event: K, listener: (arg: BaileysEventMap[K]) => void): void
-    off<K extends BaileysEventKey>(event: K, listener: (arg: BaileysEventMap[K]) => void): void
-    once<K extends BaileysEventKey>(event: K, listener: (arg: BaileysEventMap[K]) => void): void
-    emit<K extends BaileysEventKey>(event: K, arg: BaileysEventMap[K]): boolean
-    removeAllListeners<K extends BaileysEventKey>(event?: K): void
-    process(handler: (events: Partial<BaileysEventMap>) => void | Promise<void>): () => void
+export interface WaSocketEventEmitter {
+    on<K extends WaSocketEventKey>(event: K, listener: (arg: WaSocketEventMap[K]) => void): void
+    off<K extends WaSocketEventKey>(event: K, listener: (arg: WaSocketEventMap[K]) => void): void
+    once<K extends WaSocketEventKey>(event: K, listener: (arg: WaSocketEventMap[K]) => void): void
+    emit<K extends WaSocketEventKey>(event: K, arg: WaSocketEventMap[K]): boolean
+    removeAllListeners<K extends WaSocketEventKey>(event?: K): void
+    process(handler: (events: Partial<WaSocketEventMap>) => void | Promise<void>): () => void
 }
 
-export interface BaileysButtonInput {
+export interface WaSocketButtonInput {
     readonly buttonId?: string
     readonly id?: string
     readonly buttonText?: { readonly displayText?: string }
@@ -222,7 +222,7 @@ export interface BaileysButtonInput {
     readonly type?: number
 }
 
-export interface BaileysInteractiveButtonInput {
+export interface WaSocketInteractiveButtonInput {
     readonly name?: string
     readonly buttonParamsJson?: string
     readonly type?: 'quick-reply' | 'url' | 'copy'
@@ -232,7 +232,7 @@ export interface BaileysInteractiveButtonInput {
     readonly copyCode?: string
 }
 
-export interface BaileysListSection {
+export interface WaSocketListSection {
     readonly title?: string
     readonly rows: readonly {
         readonly title: string
@@ -249,11 +249,11 @@ export interface AnyMessageContent {
     readonly title?: string
     readonly subtitle?: string
     readonly buttonText?: string
-    readonly image?: BaileysMediaInput
-    readonly video?: BaileysMediaInput
-    readonly audio?: BaileysMediaInput
-    readonly document?: BaileysMediaInput
-    readonly sticker?: BaileysMediaInput
+    readonly image?: WaSocketMediaInput
+    readonly video?: WaSocketMediaInput
+    readonly audio?: WaSocketMediaInput
+    readonly document?: WaSocketMediaInput
+    readonly sticker?: WaSocketMediaInput
     readonly mimetype?: string
     readonly fileName?: string
     readonly ptt?: boolean
@@ -300,9 +300,9 @@ export interface AnyMessageContent {
     readonly keep?: WAMessageKey
     readonly type?: number
     readonly time?: number
-    readonly buttons?: readonly BaileysButtonInput[]
-    readonly interactiveButtons?: readonly BaileysInteractiveButtonInput[]
-    readonly sections?: readonly BaileysListSection[]
+    readonly buttons?: readonly WaSocketButtonInput[]
+    readonly interactiveButtons?: readonly WaSocketInteractiveButtonInput[]
+    readonly sections?: readonly WaSocketListSection[]
     readonly album?: WaSendAlbumInput
     readonly carousel?: WaSendCarouselInput
     readonly interactive?: WaSendInteractiveInput
@@ -320,7 +320,7 @@ export interface MiscMessageGenerationOptions {
     readonly timestamp?: Date
 }
 
-export interface BaileysUploadResult {
+export interface WaSocketUploadResult {
     readonly mediaUrl: string
     readonly directPath: string
     readonly meta_hmac?: string
@@ -331,15 +331,15 @@ export interface BaileysUploadResult {
 export type WaMediaUploadFunction = (
     readStream: Readable | Buffer | Uint8Array | string,
     opts: {
-        readonly mediaType: BaileysMediaType
+        readonly mediaType: WaSocketMediaType
         readonly fileEncSha256B64?: string
         readonly timeoutMs?: number
         readonly mimetype?: string
     }
-) => Promise<BaileysUploadResult>
+) => Promise<WaSocketUploadResult>
 
-export interface BaileysSocketConfig {
-    readonly auth?: BaileysAuthState
+export interface WaSocketConfig {
+    readonly auth?: WaSocketAuthState
     readonly store?: WaStore
     readonly sessionId?: string
     readonly logger?: Logger
@@ -351,17 +351,17 @@ export interface BaileysSocketConfig {
     readonly clientOptions?: Partial<WaClientOptions>
 }
 
-export interface BaileysSocketUser {
+export interface WaSocketUser {
     id: string
     name?: string
     lid?: string
 }
 
-export interface BaileysCompatSocket {
+export interface WaSocket {
     readonly client: WaClient
-    readonly ev: BaileysEventEmitter
-    readonly authState: BaileysAuthState | undefined
-    readonly user: BaileysSocketUser | undefined
+    readonly ev: WaSocketEventEmitter
+    readonly authState: WaSocketAuthState | undefined
+    readonly user: WaSocketUser | undefined
     readonly ws: { readonly readyState: number }
     connect(): Promise<void>
     logout(): Promise<void>
@@ -390,8 +390,8 @@ export interface BaileysCompatSocket {
     ): Promise<void>
     sendPresenceUpdate(type: WAPresence, toJid?: string): Promise<void>
     presenceSubscribe(toJid: string): Promise<void>
-    groupMetadata(jid: string): Promise<BaileysGroupMetadata>
-    groupFetchAllParticipating(): Promise<Record<string, BaileysGroupMetadata>>
+    groupMetadata(jid: string): Promise<WaSocketGroupMetadata>
+    groupFetchAllParticipating(): Promise<Record<string, WaSocketGroupMetadata>>
     groupParticipantsUpdate(
         jid: string,
         participants: readonly string[],
@@ -400,7 +400,7 @@ export interface BaileysCompatSocket {
     groupUpdateSubject(jid: string, subject: string): Promise<void>
     groupUpdateDescription(jid: string, description?: string | null): Promise<void>
     groupSettingUpdate(jid: string, setting: GroupSettingUpdate): Promise<void>
-    groupCreate(subject: string, participants: readonly string[]): Promise<BaileysGroupMetadata>
+    groupCreate(subject: string, participants: readonly string[]): Promise<WaSocketGroupMetadata>
     groupLeave(jid: string): Promise<void>
     groupInviteCode(jid: string): Promise<string>
     groupRevokeInvite(jid: string): Promise<string>
@@ -408,7 +408,7 @@ export interface BaileysCompatSocket {
     groupGetInviteInfo(code: string): Promise<Record<string, unknown>>
     groupToggleEphemeral(jid: string, expiration: number): Promise<void>
     profilePictureUrl(jid: string, type?: 'image' | 'preview'): Promise<string | undefined>
-    updateProfilePicture(jid: string, content: BaileysMediaInput): Promise<void>
+    updateProfilePicture(jid: string, content: WaSocketMediaInput): Promise<void>
     removeProfilePicture(jid: string): Promise<void>
     fetchStatus(jid: string): Promise<{ readonly status?: string | null } | undefined>
     updateProfileStatus(status: string): Promise<void>

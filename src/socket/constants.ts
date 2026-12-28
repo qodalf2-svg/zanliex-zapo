@@ -34,7 +34,7 @@ export const Browsers = Object.freeze({
         browser,
         '10.0.22631'
     ],
-    baileys: (browser: string): readonly [string, string, string] => ['Baileys', browser, '6.5.0'],
+    zapo: (browser: string): readonly [string, string, string] => ['ZanliexZapo', browser, '1.2.1'],
     appropriate: (browser: string): readonly [string, string, string] => [
         process.platform === 'darwin'
             ? 'Mac OS'

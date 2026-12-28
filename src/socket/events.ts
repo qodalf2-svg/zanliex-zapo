@@ -1,18 +1,6 @@
 import { EventEmitter } from 'node:events'
 
 import type { WaAuthCredentials } from '@auth/types'
-import { mapDisconnectStatusCode } from '@baileys/constants'
-import type {
-    BaileysEventEmitter,
-    BaileysEventKey,
-    BaileysGroupMetadata,
-    BaileysSocketUser,
-    CallUpdateEvent,
-    MessageReceiptUpdateEvent,
-    ParticipantAction,
-    WAMessage,
-    WAPresence
-} from '@baileys/types'
 import type {
     WaConnectionEvent,
     WaGroupEvent,
@@ -24,8 +12,20 @@ import type {
 } from '@client/types'
 import type { WaClient } from '@client/WaClient'
 import { proto } from '@proto'
+import { mapDisconnectStatusCode } from '@socket/constants'
+import type {
+    CallUpdateEvent,
+    MessageReceiptUpdateEvent,
+    ParticipantAction,
+    WAMessage,
+    WAPresence,
+    WaSocketEventEmitter,
+    WaSocketEventKey,
+    WaSocketGroupMetadata,
+    WaSocketUser
+} from '@socket/types'
 
-const ALL_EVENTS: readonly BaileysEventKey[] = [
+const ALL_EVENTS: readonly WaSocketEventKey[] = [
     'connection.update',
     'creds.update',
     'messages.upsert',
@@ -37,7 +37,7 @@ const ALL_EVENTS: readonly BaileysEventKey[] = [
     'call'
 ]
 
-export function createBaileysEventEmitter(): BaileysEventEmitter {
+export function createSocketEventEmitter(): WaSocketEventEmitter {
     const emitter = new EventEmitter()
     emitter.setMaxListeners(0)
 
@@ -58,7 +58,7 @@ export function createBaileysEventEmitter(): BaileysEventEmitter {
             emitter.removeAllListeners(event)
         },
         process(handler) {
-            const bound: Array<readonly [BaileysEventKey, (arg: unknown) => void]> = []
+            const bound: Array<readonly [WaSocketEventKey, (arg: unknown) => void]> = []
             for (let i = 0; i < ALL_EVENTS.length; i += 1) {
                 const key = ALL_EVENTS[i]
                 const listener = (arg: unknown): void => {
@@ -113,9 +113,9 @@ function mapReceiptStatus(status: WaIncomingReceiptEvent['status']): number {
     }
 }
 
-export function bindBaileysEvents(
+export function bindSocketEvents(
     client: WaClient,
-    ev: BaileysEventEmitter,
+    ev: WaSocketEventEmitter,
     onCredentials: (credentials: WaAuthCredentials) => void
 ): () => void {
     const onQr = (event: { readonly qr: string }): void => {
@@ -207,7 +207,7 @@ export function bindBaileysEvents(
             }
             return
         }
-        const update: Partial<BaileysGroupMetadata> = { id }
+        const update: Partial<WaSocketGroupMetadata> = { id }
         if (event.subject !== undefined) update.subject = event.subject
         if (event.description !== undefined) update.desc = event.description
         if (event.descriptionId !== undefined) update.descId = event.descriptionId
@@ -294,7 +294,7 @@ export function bindBaileysEvents(
 
 export function credentialsToSocketUser(
     credentials: WaAuthCredentials | null | undefined
-): BaileysSocketUser | undefined {
+): WaSocketUser | undefined {
     if (!credentials?.meJid) return undefined
     return {
         id: credentials.meJid,

@@ -1,14 +1,14 @@
 import type {
-    BaileysAuthState,
-    BaileysContact,
-    BaileysEventEmitter,
-    WAMessage
-} from '@baileys/types'
+    WAMessage,
+    WaSocketAuthState,
+    WaSocketContact,
+    WaSocketEventEmitter
+} from '@socket/types'
 import { createSingleFileStore, type WaSingleFileStoreOptions } from '@store/sqlite'
 import { fetchLatestWaWebVersion } from '@transport/wa-version-fetcher'
 
 export interface UseSqliteAuthStateResult {
-    readonly state: BaileysAuthState
+    readonly state: WaSocketAuthState
     readonly saveCreds: () => Promise<void>
     readonly close: () => Promise<void>
 }
@@ -22,7 +22,7 @@ export function useSqliteAuthState(
             ? { path: pathOrOptions, driver: 'auto' }
             : { driver: 'auto', ...pathOrOptions }
     const store = createSingleFileStore(resolvedOptions)
-    const state: BaileysAuthState = {
+    const state: WaSocketAuthState = {
         store,
         sessionId,
         creds: { registered: false },
@@ -42,7 +42,7 @@ export function useSqliteAuthState(
 
 export const useSingleFileAuthState = useSqliteAuthState
 
-export async function fetchLatestBaileysVersion(): Promise<{
+export async function fetchLatestWaVersion(): Promise<{
     readonly version: readonly [number, number, number]
     readonly isLatest: boolean
 }> {
@@ -54,21 +54,21 @@ export function makeCacheableSignalKeyStore<T>(keys: T): T {
     return keys
 }
 
-export interface BaileysInMemoryStoreOptions {
+export interface WaInMemoryStoreOptions {
     readonly maxMessagesPerChat?: number
 }
 
-export interface BaileysInMemoryStore {
+export interface WaInMemoryStore {
     readonly messages: Map<string, Map<string, WAMessage>>
-    readonly contacts: Record<string, BaileysContact>
-    bind(ev: BaileysEventEmitter): () => void
+    readonly contacts: Record<string, WaSocketContact>
+    bind(ev: WaSocketEventEmitter): () => void
     loadMessage(jid: string, id: string): Promise<WAMessage | undefined>
 }
 
-export function makeInMemoryStore(options: BaileysInMemoryStoreOptions = {}): BaileysInMemoryStore {
+export function makeInMemoryStore(options: WaInMemoryStoreOptions = {}): WaInMemoryStore {
     const maxPerChat = Math.max(1, options.maxMessagesPerChat ?? 250)
     const messages = new Map<string, Map<string, WAMessage>>()
-    const contacts: Record<string, BaileysContact> = {}
+    const contacts: Record<string, WaSocketContact> = {}
 
     const remember = (msg: WAMessage): void => {
         const jid = msg.key.remoteJid
