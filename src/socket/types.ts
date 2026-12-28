@@ -1,8 +1,9 @@
 import type { Readable } from 'node:stream'
 
-import type { WaAuthCredentials } from '@auth/types'
+import type { WaAuthCredentials, WaCompanionProfile } from '@auth/types'
+import type { WaReadViewOnceOptions } from '@client/coordinators/WaMessageCoordinator'
 import type { WaNewsletterMetadata } from '@client/newsletter/types'
-import type { WaClientOptions, WaSendMessageOptions } from '@client/types'
+import type { WaClientOptions, WaDownloadMediaOptions, WaSendMessageOptions } from '@client/types'
 import type { WaClient } from '@client/WaClient'
 import type { Logger } from '@infra/log/types'
 import type { WaStickerExifMetadata } from '@media/sticker/exif'
@@ -10,6 +11,7 @@ import type { WaSendAlbumInput } from '@message/kinds/album'
 import type { WaSendCarouselInput } from '@message/kinds/carousel'
 import type { WaSendInteractiveInput } from '@message/kinds/interactive'
 import type { WaSendListInput } from '@message/kinds/message-builder'
+import type { WaReadViewOnceResult, WaViewOnceSource } from '@message/kinds/view-once'
 import type { WaSendMessageContent } from '@message/types'
 import type { Proto } from '@proto'
 import type { WaStore } from '@store/types'
@@ -348,6 +350,7 @@ export interface WaSocketConfig {
     readonly markOnlineOnConnect?: boolean
     readonly printQRInTerminal?: boolean
     readonly autoConnect?: boolean
+    readonly companionProfile?: WaCompanionProfile
     readonly clientOptions?: Partial<WaClientOptions>
 }
 
@@ -456,5 +459,25 @@ export interface WaSocket {
         content: WaSendMessageContent,
         options?: WaSendMessageOptions
     ): Promise<unknown>
+    downloadMediaMessage(
+        message: WAMessage | Proto.IMessage,
+        type?: 'buffer',
+        options?: WaDownloadMediaOptions
+    ): Promise<Buffer>
+    downloadMediaMessage(
+        message: WAMessage | Proto.IMessage,
+        type: 'stream',
+        options?: WaDownloadMediaOptions
+    ): Promise<Readable>
+    downloadContentFromMessage(
+        media: DownloadableMessage,
+        type: WaSocketMediaType,
+        options?: WaDownloadMediaOptions
+    ): Promise<Readable>
+    readViewOnce(
+        source: WaViewOnceSource,
+        options?: WaReadViewOnceOptions
+    ): Promise<WaReadViewOnceResult>
+    updateMediaMessage(message: WAMessage): Promise<WAMessage>
     dispose(): void
 }

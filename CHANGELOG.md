@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.2
+
+- Add native `companionProfile` (`'web' | 'android' | 'smb_android'`) support across `WaClient`, `WaAuthClient`, `WaClientPayload`, and `makeWASocket` so WhatsApp Messenger (`android`) and WhatsApp Business (`smb_android`) linked sessions receive view-once media payloads natively without patching `node_modules`.
+- Extend `extractViewOnce` and `buildViewOnceRepostContent` to support `document` and `sticker` view-once media alongside `image`, `video`, `audio`, and `ptv`.
+- Expose `sock.readViewOnce`, `sock.downloadMediaMessage`, `sock.downloadContentFromMessage`, `sock.updateMediaMessage`, `BufferJSON`, and `extractViewOnce` directly on `zanliex-zapo/socket`.
+
 ## 1.2.1
 
 - Rename the high-level modular socket facade subpath to `zanliex-zapo/socket` (`src/socket/`) with pure `zanliex-zapo` naming (`createSocket`, `fetchLatestWaVersion`, `Browsers.zapo`, `WaSocket*` types, and `docs/socket-api.md`).

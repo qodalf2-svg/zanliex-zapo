@@ -616,6 +616,7 @@ export type {
     WaRetryReasonCode,
     WaRetryReasonName
 } from '@retry'
+export type { WaCompanionProfile } from '@auth/types'
 export { buildViewOnceRepostContent, extractViewOnce } from '@message/kinds/view-once'
 export type {
     WaExtractViewOnceOptions,

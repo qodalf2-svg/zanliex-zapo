@@ -1,9 +1,11 @@
 import type { SignalKeyPair } from '@crypto/curves/types'
 import type { Proto } from '@proto'
 import type { RegistrationInfo, SignedPreKeyRecord } from '@signal/types'
+import type { WaCompanionProfile } from '@transport/noise/types'
 import type { WaMobileTransportDeviceInfo } from '@transport/noise/WaMobileClientPayload'
 import type { WaCommsConfig, WaNoisePqMode, WaProxyTransport } from '@transport/types'
 
+export type { WaCompanionProfile } from '@transport/noise/types'
 export type { WaMobileTransportDeviceInfo } from '@transport/noise/WaMobileClientPayload'
 
 /**
@@ -78,6 +80,12 @@ export type WaAuthSocketOptions = Pick<
 export type WaVersionResolver = string | (() => string | Promise<string>)
 
 export interface WaAuthClientOptions {
+    /**
+     * Companion platform profile advertised in the Noise client payload
+     * (`'web' | 'android' | 'smb_android'`). Use `'android'` (WhatsApp Messenger)
+     * or `'smb_android'` (WhatsApp Business) to receive view-once media payloads.
+     */
+    readonly companionProfile?: WaCompanionProfile
     /**
      * Browser id advertised during pairing (`'chrome' | 'firefox' | 'safari' |
      * ...`, see {@link WA_BROWSERS}). Drives the platform id sent in the

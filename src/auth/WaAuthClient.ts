@@ -215,6 +215,7 @@ export class WaAuthClient {
             socketOptions,
             {
                 connectAttemptCount: this.connectAttemptCount,
+                companionProfile: this.options.companionProfile,
                 deviceBrowser: this.options.deviceBrowser,
                 deviceOsDisplayName: this.options.deviceOsDisplayName,
                 deviceOsVersion: this.options.deviceOsVersion,

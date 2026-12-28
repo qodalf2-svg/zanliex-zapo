@@ -196,6 +196,46 @@ test('history sync config matches the web client capability set', () => {
     assert.ok(!historySync.supportInlineContacts)
 })
 
+test('companionProfile android and smb_android configure Noise payload and DeviceProps natively', () => {
+    const androidLogin = proto.ClientPayload.decode(
+        buildLoginPayload({
+            username: 123,
+            device: 1,
+            companionProfile: 'android',
+            ...REGISTRATION_FIXTURE
+        })
+    )
+    assert.equal(androidLogin.userAgent?.platform, proto.ClientPayload.UserAgent.Platform.ANDROID)
+    assert.equal(androidLogin.userAgent?.device, 'Android')
+    assert.equal(androidLogin.userAgent?.osVersion, '13')
+    assert.equal(androidLogin.webInfo, null)
+
+    const smbLogin = proto.ClientPayload.decode(
+        buildLoginPayload({
+            username: 123,
+            device: 1,
+            companionProfile: 'smb_android',
+            ...REGISTRATION_FIXTURE
+        })
+    )
+    assert.equal(smbLogin.userAgent?.platform, proto.ClientPayload.UserAgent.Platform.SMB_ANDROID)
+    assert.equal(
+        smbLogin.webInfo?.webSubPlatform,
+        proto.ClientPayload.WebInfo.WebSubPlatform.WEB_BROWSER
+    )
+
+    const smbReg = proto.ClientPayload.decode(
+        buildRegistrationPayload({
+            ...REGISTRATION_FIXTURE,
+            companionProfile: 'smb_android'
+        })
+    )
+    const dp = proto.DeviceProps.decode(smbReg.devicePairingData!.deviceProps!)
+    assert.equal(dp.os, 'Android')
+    assert.equal(dp.platformType, proto.DeviceProps.PlatformType.ANDROID_PHONE)
+    assert.equal(dp.version?.primary, 14)
+})
+
 test('noise frame codec encodes/decodes frames and rejects oversized payloads', () => {
     const codec = new WaFrameCodec(new Uint8Array([1, 2]), 10)
     const wire = codec.encodeFrame(new Uint8Array([9, 8, 7]))

@@ -171,4 +171,48 @@ test('buildViewOnceRepostContent builds non-view-once send content for each medi
         seconds: 9,
         ptt: true
     })
+
+    const docExtracted = extractViewOnce({
+        viewOnceMessageV2: {
+            message: {
+                documentMessage: {
+                    directPath: '/v/doc',
+                    mimetype: 'application/pdf',
+                    fileName: 'secret.pdf',
+                    caption: 'read once'
+                }
+            }
+        }
+    })
+    assert.ok(docExtracted)
+    assert.equal(docExtracted.kind, 'document')
+    assert.equal(docExtracted.fileName, 'secret.pdf')
+    assert.deepEqual(buildViewOnceRepostContent(docExtracted, bytes), {
+        type: 'document',
+        media: bytes,
+        mimetype: 'application/pdf',
+        fileName: 'secret.pdf',
+        caption: 'read once'
+    })
+
+    const stickerExtracted = extractViewOnce({
+        viewOnceMessageV2: {
+            message: {
+                stickerMessage: {
+                    directPath: '/v/stk',
+                    mimetype: 'image/webp',
+                    isAnimated: true
+                }
+            }
+        }
+    })
+    assert.ok(stickerExtracted)
+    assert.equal(stickerExtracted.kind, 'sticker')
+    assert.equal(stickerExtracted.isAnimated, true)
+    assert.deepEqual(buildViewOnceRepostContent(stickerExtracted, bytes), {
+        type: 'sticker',
+        media: bytes,
+        mimetype: 'image/webp',
+        isAnimated: true
+    })
 })

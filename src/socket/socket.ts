@@ -8,7 +8,11 @@ import { normalizeRecipientJid } from '@protocol/jid'
 import { WA_READY_STATES } from '@protocol/stream'
 import { translateAnyMessageContent } from '@socket/content'
 import { bindSocketEvents, createSocketEventEmitter, credentialsToSocketUser } from '@socket/events'
-import { resolveSocketMediaInput } from '@socket/message'
+import {
+    resolveSocketMediaInput,
+    downloadContentFromMessage as socketDownloadContentFromMessage,
+    downloadMediaMessage as socketDownloadMediaMessage
+} from '@socket/message'
 import type {
     AnyMessageContent,
     GroupSettingUpdate,
@@ -358,6 +362,35 @@ export function createSocket(
         sendList: (jid, input, sendOpts) => client.message.sendList(jid, input, sendOpts),
         sendHidetag: (groupJid, content, sendOpts) =>
             client.sendHidetag(groupJid, content, sendOpts),
+        downloadMediaMessage: ((
+            message: WAMessage | Proto.IMessage,
+            type: 'buffer' | 'stream' = 'buffer',
+            dlOpts = {}
+        ) =>
+            type === 'stream'
+                ? socketDownloadMediaMessage(message, 'stream', dlOpts)
+                : socketDownloadMediaMessage(
+                      message,
+                      'buffer',
+                      dlOpts
+                  )) as WaSocket['downloadMediaMessage'],
+        downloadContentFromMessage: (media, type, dlOpts = {}) =>
+            socketDownloadContentFromMessage(media, type, dlOpts),
+        readViewOnce: (source, rvoOpts) =>
+            client.message.readViewOnce(
+                (source ?? {}) as Parameters<typeof client.message.readViewOnce>[0],
+                rvoOpts
+            ),
+        updateMediaMessage: async (message) => {
+            try {
+                await client.message.requestMediaReupload(
+                    message as unknown as Parameters<typeof client.message.requestMediaReupload>[0]
+                )
+            } catch {
+                // Reupload request is best-effort for compatibility callers.
+            }
+            return message
+        },
         dispose: () => {
             unbindEvents()
             ev.removeAllListeners()
@@ -397,6 +430,7 @@ export function makeWASocket(config: WaSocketConfig = {}): WaSocket {
             store,
             sessionId,
             ...(version ? { version } : {}),
+            ...(config.companionProfile ? { companionProfile: config.companionProfile } : {}),
             ...(config.markOnlineOnConnect !== undefined
                 ? { markOnlineOnConnect: config.markOnlineOnConnect }
                 : {})

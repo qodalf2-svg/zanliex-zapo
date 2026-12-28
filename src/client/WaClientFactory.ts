@@ -633,6 +633,7 @@ export function buildWaClientDependencies(input: {
 
     const authClient = new WaAuthClient(
         {
+            companionProfile: options.companionProfile,
             deviceBrowser: options.deviceBrowser,
             deviceOsDisplayName: options.deviceOsDisplayName,
             deviceOsVersion: options.deviceOsVersion,

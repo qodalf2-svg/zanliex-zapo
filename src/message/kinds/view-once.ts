@@ -3,7 +3,7 @@ import type { WaSendMediaMessage } from '@message/types'
 import type { Proto } from '@proto'
 import { longToNumber } from '@util/primitives'
 
-export type WaViewOnceMediaKind = 'image' | 'video' | 'audio' | 'ptv'
+export type WaViewOnceMediaKind = 'image' | 'video' | 'audio' | 'ptv' | 'document' | 'sticker'
 
 export type WaViewOnceSource =
     | Proto.IMessage
@@ -20,9 +20,13 @@ export interface WaViewOncePayload {
     readonly message: Proto.IMessage
     readonly caption?: string
     readonly mimetype?: string
+    readonly fileName?: string
     readonly fileLength?: number
     readonly seconds?: number
     readonly ptt?: boolean
+    readonly gifPlayback?: boolean
+    readonly isAnimated?: boolean
+    readonly isLottie?: boolean
     readonly isQuoted: boolean
     readonly quotedStanzaId?: string
     readonly quotedParticipant?: string
@@ -105,6 +109,7 @@ function extractMediaFromViewOnce(
             ...(media.mimetype ? { mimetype: media.mimetype } : {}),
             ...(fileLength > 0 ? { fileLength } : {}),
             ...(typeof media.seconds === 'number' ? { seconds: media.seconds } : {}),
+            ...(typeof media.gifPlayback === 'boolean' ? { gifPlayback: media.gifPlayback } : {}),
             ...quotedMeta
         }
     }
@@ -133,6 +138,35 @@ function extractMediaFromViewOnce(
             ...(fileLength > 0 ? { fileLength } : {}),
             ...(typeof media.seconds === 'number' ? { seconds: media.seconds } : {}),
             ...(typeof media.ptt === 'boolean' ? { ptt: media.ptt } : {}),
+            ...quotedMeta
+        }
+    }
+
+    if (inner.documentMessage) {
+        const media = inner.documentMessage
+        const fileLength = longToNumber(media.fileLength)
+        const fileName = media.fileName ?? media.title ?? undefined
+        return {
+            kind: 'document',
+            message: { documentMessage: { ...media } },
+            ...(media.caption ? { caption: media.caption } : {}),
+            ...(media.mimetype ? { mimetype: media.mimetype } : {}),
+            ...(fileName ? { fileName } : {}),
+            ...(fileLength > 0 ? { fileLength } : {}),
+            ...quotedMeta
+        }
+    }
+
+    if (inner.stickerMessage) {
+        const media = inner.stickerMessage
+        const fileLength = longToNumber(media.fileLength)
+        return {
+            kind: 'sticker',
+            message: { stickerMessage: { ...media } },
+            ...(media.mimetype ? { mimetype: media.mimetype } : {}),
+            ...(fileLength > 0 ? { fileLength } : {}),
+            ...(typeof media.isAnimated === 'boolean' ? { isAnimated: media.isAnimated } : {}),
+            ...(typeof media.isLottie === 'boolean' ? { isLottie: media.isLottie } : {}),
             ...quotedMeta
         }
     }
@@ -199,6 +233,23 @@ export function buildViewOnceRepostContent(
             media: bytes,
             ...(payload.mimetype ? { mimetype: payload.mimetype } : {}),
             ...(payload.seconds !== undefined ? { seconds: payload.seconds } : {})
+        }
+    }
+    if (payload.kind === 'document') {
+        return {
+            type: 'document',
+            media: bytes,
+            ...(payload.mimetype ? { mimetype: payload.mimetype } : {}),
+            ...(payload.fileName ? { fileName: payload.fileName } : {}),
+            ...(caption ? { caption } : {})
+        }
+    }
+    if (payload.kind === 'sticker') {
+        return {
+            type: 'sticker',
+            media: bytes,
+            ...(payload.mimetype ? { mimetype: payload.mimetype } : {}),
+            ...(payload.isAnimated !== undefined ? { isAnimated: payload.isAnimated } : {})
         }
     }
     return {

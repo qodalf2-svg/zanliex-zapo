@@ -128,6 +128,7 @@ export async function buildCommsConfig(
     socketOptions: WaAuthSocketOptions,
     clientOptions: Pick<
         WaAuthClientOptions,
+        | 'companionProfile'
         | 'deviceBrowser'
         | 'deviceOsDisplayName'
         | 'deviceOsVersion'
@@ -263,6 +264,7 @@ export async function buildCommsConfig(
                       device: loginIdentity.device,
                       loginCounter: credentials.loginCounter ?? 0,
                       connectAttemptCount: clientOptions.connectAttemptCount ?? 0,
+                      companionProfile: clientOptions.companionProfile,
                       deviceBrowser: clientOptions.deviceBrowser,
                       deviceOsDisplayName: clientOptions.deviceOsDisplayName,
                       versionBase
@@ -272,6 +274,7 @@ export async function buildCommsConfig(
                 ? {
                       registrationInfo: credentials.registrationInfo,
                       signedPreKey: credentials.signedPreKey,
+                      companionProfile: clientOptions.companionProfile,
                       deviceBrowser: clientOptions.deviceBrowser,
                       deviceOsDisplayName: clientOptions.deviceOsDisplayName,
                       deviceOsVersion: clientOptions.deviceOsVersion,

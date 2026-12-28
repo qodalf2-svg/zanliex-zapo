@@ -1,6 +1,8 @@
 import type { Proto } from '@proto'
 import type { RegistrationInfo, SignedPreKeyRecord } from '@signal/types'
 
+export type WaCompanionProfile = 'web' | 'android' | 'smb_android'
+
 export interface WaPayloadCommonConfig {
     readonly passive?: boolean
     /**
@@ -9,6 +11,7 @@ export interface WaPayloadCommonConfig {
      */
     readonly pull?: boolean
     readonly versionBase?: string
+    readonly companionProfile?: WaCompanionProfile
     readonly deviceBrowser?: string
     readonly deviceOsDisplayName?: string
     /**

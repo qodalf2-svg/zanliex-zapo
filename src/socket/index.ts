@@ -48,6 +48,7 @@ export {
     type FullJid
 } from '@socket/jid'
 export {
+    BufferJSON,
     downloadContentFromMessage,
     downloadMediaMessage,
     extractMessageContent,
@@ -60,6 +61,15 @@ export {
     prepareWAMessageMedia,
     resolveSocketMediaInput
 } from '@socket/message'
+export { buildViewOnceRepostContent, extractViewOnce } from '@message/kinds/view-once'
+export type {
+    WaExtractViewOnceOptions,
+    WaReadViewOnceResult,
+    WaViewOnceMediaKind,
+    WaViewOncePayload,
+    WaViewOnceSource
+} from '@message/kinds/view-once'
+export type { WaCompanionProfile } from '@auth/types'
 export { createSocket, makeWASocket } from '@socket/socket'
 export type {
     AnyMessageContent,

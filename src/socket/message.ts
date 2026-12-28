@@ -327,3 +327,41 @@ export function extractTimestampSeconds(
 ): number {
     return longToNumber(ts)
 }
+
+export const BufferJSON = {
+    replacer: (_k: string, value: unknown): unknown => {
+        if (Buffer.isBuffer(value) || value instanceof Uint8Array) {
+            return { type: 'Buffer', data: Buffer.from(value).toString('base64') }
+        }
+        if (
+            typeof value === 'object' &&
+            value !== null &&
+            (value as { type?: unknown }).type === 'Buffer'
+        ) {
+            const rawData = (value as { data?: unknown }).data
+            if (typeof rawData === 'string') {
+                return { type: 'Buffer', data: rawData }
+            }
+            if (Array.isArray(rawData)) {
+                return { type: 'Buffer', data: Buffer.from(rawData).toString('base64') }
+            }
+        }
+        return value
+    },
+    reviver: (_k: string, value: unknown): unknown => {
+        if (typeof value === 'object' && value !== null) {
+            const rec = value as {
+                buffer?: unknown
+                type?: unknown
+                data?: unknown
+                value?: unknown
+            }
+            if (rec.buffer === true || rec.type === 'Buffer') {
+                const val = rec.data ?? rec.value
+                if (typeof val === 'string') return Buffer.from(val, 'base64')
+                if (Array.isArray(val)) return Buffer.from(val)
+            }
+        }
+        return value
+    }
+}

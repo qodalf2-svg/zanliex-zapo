@@ -551,6 +551,10 @@ test('disconnect reason mapping, Browsers, useSqliteAuthState, and makeInMemoryS
         assert.equal((await store.loadMessage('1@s.whatsapp.net', 'B'))?.key.id, 'B')
         assert.equal((await store.loadMessage('1@s.whatsapp.net', 'C'))?.key.id, 'C')
         assert.equal(store.contacts['1@s.whatsapp.net']?.notify, 'Alice')
+        assert.equal(typeof sock.downloadMediaMessage, 'function')
+        assert.equal(typeof sock.downloadContentFromMessage, 'function')
+        assert.equal(typeof sock.readViewOnce, 'function')
+        assert.equal(typeof sock.updateMediaMessage, 'function')
 
         unbind()
         sock.dispose()

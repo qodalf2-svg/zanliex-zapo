@@ -1,6 +1,6 @@
 {
     "name": "zanliex-zapo",
-    "version": "1.2.1",
+    "version": "1.2.2",
     "description": "High-performance WhatsApp Web TypeScript library (Zanliex fork of zapo-js)",
     "keywords": [
         "whatsapp",
