@@ -14,11 +14,13 @@ import {
     WaThreadMemoryStore
 } from 'zapo-js/store'
 
-import { WaContactSqliteStore } from '../contact.store'
-import { WaMessageSqliteStore } from '../message.store'
-import { WaPreKeySqliteStore } from '../pre-key.store'
-import { WaPrivacyTokenSqliteStore } from '../privacy-token.store'
-import { WaThreadSqliteStore } from '../thread.store'
+import {
+    WaContactSqliteStore,
+    WaMessageSqliteStore,
+    WaPreKeySqliteStore,
+    WaPrivacyTokenSqliteStore,
+    WaThreadSqliteStore
+} from '../index'
 
 import { TEST_SQLITE_DRIVER } from './_helpers'
 

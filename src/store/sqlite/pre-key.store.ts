@@ -4,9 +4,12 @@ import {
     type PreKeyRecord,
     type SignalMetaRow,
     type SignalPreKeyRow
-} from 'zapo-js/signal'
-import type { WaPqPreKeyStore, WaPreKeyStore as WaPreKeyStoreContract } from 'zapo-js/store'
-import { asBytes, asNumber, resolvePositive, toBoolOrUndef } from 'zapo-js/util'
+} from '@signal'
+import type {
+    WaPqPreKeyStore,
+    WaPreKeyStore as WaPreKeyStoreContract
+} from '@store/contracts/pre-key.store'
+import { asBytes, asNumber, resolvePositive, toBoolOrUndef } from '@util/index'
 
 import { BaseSqliteStore } from './BaseSqliteStore'
 import type { WaSqliteConnection } from './connection'

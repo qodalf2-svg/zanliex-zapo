@@ -16,19 +16,22 @@ import {
     type SignalSessionRecord
 } from 'zapo-js/signal'
 
-import { WaAppStateSqliteStore } from '../appstate.store'
-import { WaChatMetadataSqliteStore } from '../chat-metadata.store'
-import { openSqliteConnection, type WaSqliteConnection } from '../connection'
-import { WaDeviceListSqliteStore } from '../device-list.store'
-import { WaGroupMetadataSqliteStore } from '../group-metadata.store'
-import { WaIdentitySqliteStore } from '../identity.store'
-import { WaMessageSecretSqliteStore } from '../message-secret.store'
-import { WaPreKeySqliteStore } from '../pre-key.store'
-import { WaRetrySqliteStore } from '../retry.store'
-import { SenderKeySqliteStore } from '../sender-key.store'
-import { WaSessionSqliteStore } from '../session.store'
-import { WaSignalSqliteStore } from '../signal.store'
-import type { WaSqliteStorageOptions } from '../types'
+import {
+    openSqliteConnection,
+    SenderKeySqliteStore,
+    WaAppStateSqliteStore,
+    WaChatMetadataSqliteStore,
+    WaDeviceListSqliteStore,
+    WaGroupMetadataSqliteStore,
+    WaIdentitySqliteStore,
+    WaMessageSecretSqliteStore,
+    WaPreKeySqliteStore,
+    WaRetrySqliteStore,
+    WaSessionSqliteStore,
+    WaSignalSqliteStore,
+    type WaSqliteConnection,
+    type WaSqliteStorageOptions
+} from '../index'
 
 import { TEST_SQLITE_DRIVER } from './_helpers'
 

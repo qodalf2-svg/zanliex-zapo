@@ -1,4 +1,4 @@
-import type { WaSqliteDriver } from '../types'
+import type { WaSqliteDriver } from '../index'
 
 const TEST_SQLITE_DRIVERS: readonly WaSqliteDriver[] = ['auto', 'better-sqlite3', 'bun', 'node']
 

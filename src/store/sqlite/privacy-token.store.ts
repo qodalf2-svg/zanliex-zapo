@@ -1,5 +1,8 @@
-import type { WaPrivacyTokenStore, WaStoredPrivacyTokenRecord } from 'zapo-js/store'
-import { asNumber, asOptionalBytes, asOptionalNumber, asString } from 'zapo-js/util'
+import type {
+    WaPrivacyTokenStore,
+    WaStoredPrivacyTokenRecord
+} from '@store/contracts/privacy-token.store'
+import { asNumber, asOptionalBytes, asOptionalNumber, asString } from '@util/index'
 
 import { BaseSqliteStore } from './BaseSqliteStore'
 import type { WaSqliteConnection } from './connection'

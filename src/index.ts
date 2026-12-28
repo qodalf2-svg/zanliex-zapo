@@ -437,7 +437,13 @@ export type {
     WaGroupAbPropName,
     WaGroupAbPropValueByName
 } from '@abprops-spec'
-export { createStore, WaAuthMemoryStore } from '@store'
+export {
+    createSingleFileStore,
+    createSqliteStore,
+    createStore,
+    openSqliteConnection,
+    WaAuthMemoryStore
+} from '@store'
 export type {
     WaAnyStoreBackend,
     WaAppStateCollectionStoreState,
@@ -459,6 +465,16 @@ export type {
     WaSenderKeyStore,
     WaSessionStore,
     WaSignalStore,
+    WaSingleFileStoreOptions,
+    WaSqliteBatchSizeSelection,
+    WaSqliteConnection,
+    WaSqliteDriver,
+    WaSqliteMigrationDomain,
+    WaSqliteStorageOptions,
+    WaSqliteStoreConfig,
+    WaSqliteStoreResult,
+    WaSqliteTableName,
+    WaSqliteTableNameOverrides,
     WaIdentityStore,
     WaPqPreKeyStore,
     WaPreKeyStore,

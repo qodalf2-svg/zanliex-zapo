@@ -1,6 +1,6 @@
-import type { WaAuthCredentials } from 'zapo-js/auth'
-import { proto } from 'zapo-js/proto'
-import type { WaAuthStore } from 'zapo-js/store'
+import type { WaAuthCredentials } from '@auth/types'
+import { proto } from '@proto'
+import type { WaAuthStore } from '@store/contracts/auth.store'
 import {
     asBytes,
     asNumber,
@@ -8,7 +8,7 @@ import {
     asOptionalNumber,
     asOptionalString,
     toBoolOrUndef
-} from 'zapo-js/util'
+} from '@util/index'
 
 import { BaseSqliteStore } from './BaseSqliteStore'
 import type { WaSqliteStorageOptions } from './types'

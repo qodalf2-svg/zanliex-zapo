@@ -1,12 +1,12 @@
-import { signalAddressKey } from 'zapo-js/protocol'
+import { signalAddressKey } from '@protocol'
 import {
     decodeSignalRemoteIdentity,
     type SignalAddress,
     type SignalIdentityRow,
     toSignalAddressParts
-} from 'zapo-js/signal'
-import type { WaIdentityStore as WaIdentityStoreContract } from 'zapo-js/store'
-import { asNumber, asString, resolvePositive } from 'zapo-js/util'
+} from '@signal'
+import type { WaIdentityStore as WaIdentityStoreContract } from '@store/contracts/identity.store'
+import { asNumber, asString, resolvePositive } from '@util/index'
 
 import { BaseSqliteStore } from './BaseSqliteStore'
 import type { WaSqliteConnection } from './connection'

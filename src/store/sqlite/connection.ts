@@ -1,5 +1,5 @@
-import type { Logger } from 'zapo-js'
-import { isBunRuntime, toSafeNumber } from 'zapo-js/util'
+import type { Logger } from '@infra/log/types'
+import { isBunRuntime, toSafeNumber } from '@util/index'
 
 import {
     createSqliteTableNameSqlResolver,

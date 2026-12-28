@@ -1,19 +1,25 @@
 import { closeSync, mkdirSync, openSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 
-import { createStore, type WaStore } from 'zapo-js/store'
-import { isBunRuntime } from 'zapo-js/util'
+import { createStore } from '@store/createStore'
+import type { WaStore } from '@store/types'
+import { isBunRuntime } from '@util/index'
 
 import { createSqliteStore } from './createSqliteStore'
+import type { WaSqliteDriver } from './types'
 
 export interface WaSingleFileStoreOptions {
     readonly path?: string
     readonly mailbox?: boolean
+    readonly driver?: WaSqliteDriver
 }
 
 export function createSingleFileStore(options: string | WaSingleFileStoreOptions = {}): WaStore {
-    const { path = '.auth/session.sqlite', mailbox = false } =
-        typeof options === 'string' ? { path: options } : options
+    const {
+        path = '.auth/session.sqlite',
+        mailbox = false,
+        driver = isBunRuntime() ? 'bun' : 'node'
+    } = typeof options === 'string' ? { path: options } : options
     if (typeof path !== 'string' || !path.trim() || path === ':memory:') {
         throw new Error('createSingleFileStore requires a database file path')
     }
@@ -27,7 +33,7 @@ export function createSingleFileStore(options: string | WaSingleFileStoreOptions
 
     const sqlite = createSqliteStore({
         path: filename,
-        driver: isBunRuntime() ? 'bun' : 'node',
+        driver,
         pragmas: {
             journal_mode: 'DELETE',
             synchronous: 'FULL',

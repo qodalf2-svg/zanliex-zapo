@@ -1,11 +1,14 @@
-import type { WaMessageStore as Contract, WaStoredMessageRecord } from 'zapo-js/store'
+import type {
+    WaMessageStore as Contract,
+    WaStoredMessageRecord
+} from '@store/contracts/message.store'
 import {
     asOptionalBytes,
     asOptionalNumber,
     asOptionalString,
     asString,
     normalizeQueryLimit
-} from 'zapo-js/util'
+} from '@util/index'
 
 import { BaseSqliteStore } from './BaseSqliteStore'
 import type { WaSqliteConnection } from './connection'

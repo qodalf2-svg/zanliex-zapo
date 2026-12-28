@@ -7,11 +7,13 @@ import test from 'node:test'
 import type { SignalAddress } from 'zapo-js/signal'
 import { isBunRuntime } from 'zapo-js/util'
 
-import { openSqliteConnection } from '../connection'
-import { createSingleFileStore } from '../createSingleFileStore'
-import { WaIdentitySqliteStore } from '../identity.store'
-import { WaPreKeySqliteStore } from '../pre-key.store'
-import type { WaSqliteDriver } from '../types'
+import {
+    createSingleFileStore,
+    openSqliteConnection,
+    WaIdentitySqliteStore,
+    WaPreKeySqliteStore,
+    type WaSqliteDriver
+} from '../index'
 
 /**
  * Both backends are optional here, so every case guards the ones it pins.

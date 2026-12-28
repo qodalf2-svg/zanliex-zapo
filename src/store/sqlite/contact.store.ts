@@ -1,6 +1,9 @@
-import { isUserJid } from 'zapo-js'
-import type { WaContactStore as Contract, WaStoredContactRecord } from 'zapo-js/store'
-import { asNumber, asOptionalString, asString } from 'zapo-js/util'
+import { isUserJid } from '@protocol'
+import type {
+    WaContactStore as Contract,
+    WaStoredContactRecord
+} from '@store/contracts/contact.store'
+import { asNumber, asOptionalString, asString } from '@util/index'
 
 import { BaseSqliteStore } from './BaseSqliteStore'
 import type { WaSqliteConnection } from './connection'

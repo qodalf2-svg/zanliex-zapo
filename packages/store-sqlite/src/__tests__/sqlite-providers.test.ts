@@ -6,12 +6,14 @@ import test from 'node:test'
 
 import { proto } from 'zapo-js/proto'
 
-import { WaAuthSqliteStore } from '../auth.store'
-import { openSqliteConnection } from '../connection'
-import { createSqliteStore } from '../createSqliteStore'
-import { WaMessageSqliteStore } from '../message.store'
-import { WaPrivacyTokenSqliteStore } from '../privacy-token.store'
-import { WaThreadSqliteStore } from '../thread.store'
+import {
+    createSqliteStore,
+    openSqliteConnection,
+    WaAuthSqliteStore,
+    WaMessageSqliteStore,
+    WaPrivacyTokenSqliteStore,
+    WaThreadSqliteStore
+} from '../index'
 
 import { TEST_SQLITE_DRIVER } from './_helpers'
 

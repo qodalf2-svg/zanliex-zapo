@@ -59,7 +59,7 @@ async function main() {
 
     const entryContents = [
         "export * from './src/index.ts'",
-        "export * from './packages/store-sqlite/src/index.ts'",
+        "export * from './src/store/sqlite/index.ts'",
         "export { default as BundledWebSocket } from 'ws'"
     ].join('\n')
 

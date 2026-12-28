@@ -4,6 +4,7 @@
         "paths": {
             "zapo-js": ["dist/index.d.ts"],
             "zapo-js/store": ["dist/store/index.d.ts"],
+            "zapo-js/sqlite": ["dist/store/sqlite/index.d.ts"],
             "zapo-js/signal": ["dist/signal/index.d.ts"],
             "zapo-js/auth": ["dist/auth/index.d.ts"],
             "zapo-js/appstate": ["dist/appstate/index.d.ts"],

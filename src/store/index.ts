@@ -67,3 +67,36 @@ export { WaMessageSecretMemoryStore } from '@store/memory/message-secret.store'
 export { WaMessageMemoryStore } from '@store/memory/message.store'
 export { WaThreadMemoryStore } from '@store/memory/thread.store'
 export { WaPrivacyTokenMemoryStore } from '@store/memory/privacy-token.store'
+export {
+    BaseSqliteStore,
+    createSingleFileStore,
+    createSqliteStore,
+    ensureSqliteMigrations,
+    openSqliteConnection,
+    SenderKeySqliteStore,
+    WaAppStateSqliteStore,
+    WaAuthSqliteStore,
+    WaChatMetadataSqliteStore,
+    WaContactSqliteStore,
+    WaDeviceListSqliteStore,
+    WaGroupMetadataSqliteStore,
+    WaIdentitySqliteStore,
+    WaMessageSecretSqliteStore,
+    WaMessageSqliteStore,
+    WaPreKeySqliteStore,
+    WaPrivacyTokenSqliteStore,
+    WaRetrySqliteStore,
+    WaSessionSqliteStore,
+    WaSignalSqliteStore,
+    WaThreadSqliteStore,
+    type WaSingleFileStoreOptions,
+    type WaSqliteBatchSizeSelection,
+    type WaSqliteConnection,
+    type WaSqliteDriver,
+    type WaSqliteMigrationDomain,
+    type WaSqliteStorageOptions,
+    type WaSqliteStoreConfig,
+    type WaSqliteStoreResult,
+    type WaSqliteTableName,
+    type WaSqliteTableNameOverrides
+} from '@store/sqlite/index'

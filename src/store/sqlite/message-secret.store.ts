@@ -1,5 +1,8 @@
-import type { WaMessageSecretEntry, WaMessageSecretStore } from 'zapo-js/store'
-import { asBytes, asNumber, asString } from 'zapo-js/util'
+import type {
+    WaMessageSecretEntry,
+    WaMessageSecretStore
+} from '@store/contracts/message-secret.store'
+import { asBytes, asNumber, asString } from '@util/index'
 
 import { BaseSqliteStore } from './BaseSqliteStore'
 import type { WaSqliteConnection } from './connection'

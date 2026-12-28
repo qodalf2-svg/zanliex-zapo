@@ -15,31 +15,62 @@ npm install zanliex-zapo
 
 Requires Node.js `>=20.9.0`. Zero mandatory runtime dependencies.
 
-Optional add-on packages from the `@zapo-js/*` ecosystem:
+Built-in SQLite persistence (`createSingleFileStore` and `createSqliteStore`) is included directly in `zanliex-zapo`:
+
+- **Node.js `>=22.13.0`** — uses the built-in `node:sqlite` driver with zero extra packages.
+- **Bun `>=1.4.0`** — uses the built-in `bun:sqlite` driver with zero extra packages.
+- **Node.js `20.9` – `22.12`** (or if you prefer the native C++ binding) — install `better-sqlite3` (`npm install better-sqlite3`) and use `createSqliteStore({ path })` or `createSingleFileStore({ path, driver: 'auto' })`.
+
+Optional add-on packages from the upstream `@zapo-js/*` ecosystem:
 
 ```bash
-# Persistent store - choose one
-npm install @zapo-js/store-sqlite better-sqlite3
-# or @zapo-js/store-redis ioredis
-# or @zapo-js/store-postgres pg
-# or @zapo-js/store-mysql mysql2
-# or @zapo-js/store-mongo mongodb
-
-# Optional - thumbnails, waveforms, voice-note normalization
-npm install @zapo-js/media-utils sharp
-
-# Optional - Rust crypto accelerator (WASM / NAPI)
-npm install @zapo-js/native
-
 # Optional - structured logging
 npm install pino pino-pretty
 ```
 
+> **Using upstream `@zapo-js/*` add-ons (Redis, Postgres, MySQL, Mongo, media-utils, native):**
+> Upstream `@zapo-js/*` packages declare `zapo-js` as a peer dependency. To prevent npm from installing upstream `zapo-js@1.14.0` alongside `zanliex-zapo`, alias `zapo-js` to `zanliex-zapo` in your `package.json`:
+>
+> ```json
+> {
+>     "dependencies": {
+>         "zanliex-zapo": "^1.1.0",
+>         "zapo-js": "npm:zanliex-zapo@^1.1.0"
+>     }
+> }
+> ```
+>
+> Then install only the add-ons you need (`@zapo-js/store-redis ioredis`, `@zapo-js/store-postgres pg`, `@zapo-js/store-mysql mysql2`, `@zapo-js/store-mongo mongodb`, `@zapo-js/media-utils sharp`, or `@zapo-js/native`). You do **not** need `@zapo-js/store-sqlite` — SQLite is built into `zanliex-zapo`.
+
 ## Quick Start
 
 ```ts
-import { ConsoleLogger, createStore, WaClient } from 'zanliex-zapo'
-import { createSqliteStore } from '@zapo-js/store-sqlite'
+import { ConsoleLogger, createSingleFileStore, WaClient } from 'zanliex-zapo'
+
+const store = createSingleFileStore('.auth/state.sqlite')
+const client = new WaClient({ store, sessionId: 'default' }, new ConsoleLogger('info'))
+
+client.on('auth_qr', ({ qr }) => {
+    console.log('scan this:', qr)
+})
+
+client.on('auth_paired', ({ credentials }) => {
+    console.log('paired as', credentials.meJid)
+})
+
+client.on('message', async (event) => {
+    if (event.message?.conversation === 'ping') {
+        await client.message.send(event.key.remoteJid, 'pong')
+    }
+})
+
+await client.connect()
+```
+
+Need custom provider routing (for example archiving messages/threads/contacts or choosing the `auto` / `better-sqlite3` driver)? Use `createSqliteStore` directly from `zanliex-zapo`:
+
+```ts
+import { ConsoleLogger, createSqliteStore, createStore, WaClient } from 'zanliex-zapo'
 
 const store = createStore({
     backends: {
@@ -61,26 +92,12 @@ const store = createStore({
 })
 
 const client = new WaClient({ store, sessionId: 'default' }, new ConsoleLogger('info'))
-
-client.on('auth_qr', ({ qr }) => {
-    console.log('scan this:', qr)
-})
-
-client.on('auth_paired', ({ credentials }) => {
-    console.log('paired as', credentials.meJid)
-})
-
-client.on('message', async (event) => {
-    if (event.message?.conversation === 'ping') {
-        await client.message.send(event.key.remoteJid, 'pong')
-    }
-})
-
 await client.connect()
 ```
 
 ## Features
 
+- **Built-in SQLite store** — zero-dependency persistent auth, Signal, and optional mailbox storage via `createSingleFileStore`, `createSqliteStore`, and `zanliex-zapo/sqlite` (`node:sqlite`, `bun:sqlite`, or optional `better-sqlite3`).
 - **Inbound message guard** — deduplicate replays across reconnects and set user and group cooldowns with bounded memory. See [Inbound message guard](docs/inbound-guard.md).
 - **Status package builder** — group status, audience markers, and status mentions (`client.status.sendGroupStatus`, `client.status.send`).
 - **Group member tag** — set your own member tag in groups (`client.group.setOwnMemberTag`).
